@@ -97,16 +97,24 @@ const enc=new TextEncoder(),dec=new TextDecoder();
 const u=n=>{let v=[];do{let b=n&127;n>>>=7;v.push(b|(n?128:0))}while(n);return v};
 const signed=n=>{let v=[],end=false;n|=0;while(!end){let b=n&127;n>>=7;end=(n===0&&(b&64)===0)||(n===-1&&(b&64)!==0);v.push(b|(end?0:128))}return v};
 const str=s=>{let b=[...enc.encode(s)];return [...u(b.length),...b]},vec=a=>[...u(a.length),...a.flat()],sec=(id,a)=>[id,...u(a.length),...a];
-function generate(ast){
- const data=[],fnIdx=new Map(ast.functions.map((f,i)=>[f.name,4+i]));let offset=ast.cells*4;
+function generate(ast,options={}){
+ const data=[],fnIdx=new Map(ast.functions.map((f,i)=>[f.name,3+i]));let offset=ast.cells*4;
  const types=[[0x60,1,0x7f,0],[0x60,2,0x7f,0x7f,0],[0x60,0,0]],arity=new Map();
  const fnTypes=ast.functions.map(f=>{let n=f.params.length;if(!arity.has(n)){arity.set(n,types.length);types.push([0x60,...u(n),...Array(n).fill(0x7f),1,0x7f])}return arity.get(n)});
+ const fuelIndex=3+ast.functions.length;
+ const fuelMode=options.fuelMode||"call";
+ const tickOps=[0x23,0,0x41,1,0x6b,0x24,0,0x23,0,0x41,0,0x48,0x04,0x40,0x00,0x0b];
  function fn(f,isRun){
   const code=[],temp=f.locals.size+f.loops,emit=(...x)=>code.push(...x),icon=n=>emit(0x41,...signed(n)),get=n=>emit(0x20,...u(n)),set=n=>emit(0x21,...u(n)),call=n=>emit(0x10,...u(n));
-  function addr(x){e(x.i);set(temp);get(temp);icon(x.size);emit(0x49,0x45,0x04,0x40,0x00,0x0b);get(temp);icon(4);emit(0x6c);icon(x.base);emit(0x6a)}
+  function tick(){if(fuelMode==='call')call(fuelIndex);else emit(...tickOps)}
+  function addr(x){
+   if(!options.noArrayOpt&&x.i.k==='n'){const i=x.i.v;if(i<0||i>=x.size){emit(0x00);icon(0);return 0}icon(0);return x.base+i*4}
+   e(x.i);if(options.noArrayOpt){set(temp);get(temp);icon(x.size);emit(0x49,0x45,0x04,0x40,0x00,0x0b);get(temp);icon(4);emit(0x6c);icon(x.base);emit(0x6a);return 0}
+   emit(0x22,...u(temp));icon(x.size);emit(0x4f,0x04,0x40,0x00,0x0b);get(temp);icon(2);emit(0x74);return x.base
+  }
   function e(x){switch(x.k){
    case'n':icon(x.v);break;case'v':get(x.idx);break;
-   case'arr':addr(x);emit(0x28,2,0);break;
+   case'arr':{const off=addr(x);emit(0x28,2,...u(off));break}
    case'call':x.a.forEach(e);call(fnIdx.get(x.name));break;
    case'un':if(x.op==='!'){e(x.x);emit(0x45)}else{icon(0);e(x.x);emit(0x6b)}break;
    case'bin':if(x.op==='&&'){e(x.a);emit(0x04,0x7f);e(x.b);emit(0x45,0x45,0x05);icon(0);emit(0x0b)}
@@ -114,22 +122,22 @@ function generate(ast){
     else{e(x.a);e(x.b);emit(ops[x.op])}break;
    default:throw Error('internal expression')
   }}
-  function b(list){for(const s of list){call(2);switch(s.k){
+  function b(list){for(const s of list){tick();switch(s.k){
   case'let':case'set':e(s.x);set(s.idx);break;
-  case'astore':addr(s);e(s.x);emit(0x36,2,0);break;
+  case'astore':{const off=addr(s);e(s.x);emit(0x36,2,...u(off));break}
   case'drop':e(s.x);emit(0x1a);break;
   case'ret':e(s.x);emit(0x0f);break;
   case'out':if(s.x.k==='str'){let bytes=[...enc.encode(s.x.v)];if(offset+bytes.length>65536)throw new TrashError(null,'Строки не помещаются в память');icon(offset);icon(bytes.length);call(1);data.push([0,0x41,...signed(offset),0x0b,...u(bytes.length),...bytes]);offset+=bytes.length}else{e(s.x);call(0)}break;
   case'if':e(s.x);emit(0x04,0x40);b(s.b);if(s.e.length){emit(0x05);b(s.e)}emit(0x0b);break;
-  case'loop':{let n=f.locals.size+s.id;e(s.x);set(n);emit(0x02,0x40,0x03,0x40);get(n);icon(0);emit(0x4c,0x0d,1);call(2);b(s.b);get(n);icon(1);emit(0x6b);set(n);emit(0x0c,0,0x0b,0x0b);break}
-  case'while':emit(0x02,0x40,0x03,0x40);call(2);e(s.x);emit(0x45,0x0d,1);b(s.b);emit(0x0c,0,0x0b,0x0b);break;
+  case'loop':{let n=f.locals.size+s.id;e(s.x);set(n);emit(0x02,0x40,0x03,0x40);get(n);icon(0);emit(0x4c,0x0d,1);tick();b(s.b);get(n);icon(1);emit(0x6b);set(n);emit(0x0c,0,0x0b,0x0b);break}
+  case'while':emit(0x02,0x40,0x03,0x40);tick();e(s.x);emit(0x45,0x0d,1);b(s.b);emit(0x0c,0,0x0b,0x0b);break;
   default:throw Error('internal statement')
   }}}
-  call(2);b(f.body);if(!isRun)emit(0x00);emit(0x0b);const num=f.locals.size-f.params.length+f.loops+1,fun=[1,...u(num),0x7f,...code];return [...u(fun.length),...fun];
+  tick();b(f.body);if(!isRun)emit(0x00);emit(0x0b);const num=f.locals.size-f.params.length+f.loops+1,fun=[1,...u(num),0x7f,...code];return [...u(fun.length),...fun];
  }
- const bodies=[fn(ast.run,true),...ast.functions.map(f=>fn(f,false))],imports=vec([[...str('trash'),...str('number'),0,0],[...str('trash'),...str('text'),0,1],[...str('trash'),...str('tick'),0,2]]);
- const exports=vec([[...str('run'),0,3],[...str('memory'),2,0],...ast.functions.map((f,i)=>[...str(f.name),0,...u(4+i)])]);
- const bytes=new Uint8Array([0,97,115,109,1,0,0,0,...sec(1,vec(types)),...sec(2,imports),...sec(3,[...u(fnTypes.length+1),2,...fnTypes.flatMap(u)]),...sec(5,[1,1,1,1]),...sec(7,exports),...sec(10,vec(bodies)),...(data.length?sec(11,vec(data)):[])]);
+ const fuelBody=[0,...tickOps,0x0b],bodies=[fn(ast.run,true),...ast.functions.map(f=>fn(f,false)),...(fuelMode==='call'?[[...u(fuelBody.length),...fuelBody]]:[])],imports=vec([[...str('trash'),...str('number'),0,0],[...str('trash'),...str('text'),0,1]]);
+ const exports=vec([[...str('run'),0,2],[...str('memory'),2,0],[...str('__fuel'),3,0],...ast.functions.map((f,i)=>[...str(f.name),0,...u(3+i)])]);
+ const bytes=new Uint8Array([0,97,115,109,1,0,0,0,...sec(1,vec(types)),...sec(2,imports),...sec(3,[...u(fnTypes.length+1+(fuelMode==='call'?1:0)),2,...fnTypes.flatMap(u),...(fuelMode==='call'?[2]:[])]),...sec(5,[1,1,1,1]),...sec(6,[1,0x7f,1,0x41,0,0x0b]),...sec(7,exports),...sec(10,vec(bodies)),...(data.length?sec(11,vec(data)):[])]);
  if(!WebAssembly.validate(bytes))throw Error('Ошибка внутренней генерации WASM');return bytes
 }
 const name=i=>i<26?String.fromCharCode(97+i):'a'+i;
@@ -139,14 +147,19 @@ function compact(ast){
  function b(a){return a.map(s=>{switch(s.k){case'let':return '@'+short[s.idx]+'='+e(s.x)+';';case'set':return short[s.idx]+'='+e(s.x)+';';case'astore':return s.name+'['+e(s.i)+']='+e(s.x)+';';case'out':return '>'+e(s.x)+';';case'ret':return '^'+e(s.x)+';';case'drop':return e(s.x)+';';case'loop':return '~'+e(s.x)+'{'+b(s.b)+'}';case'while':return '&'+e(s.x)+'{'+b(s.b)+'}';case'if':return '?'+e(s.x)+'{'+b(s.b)+'}'+(s.e.length?':{'+b(s.e)+'}':'')}}).join('').replace(/;$/,'')}
  return ast.arrays.map(a=>'@'+a.name+'['+a.size+'];').join('')+ast.functions.map(f=>'$'+f.name+'('+f.params.map((_,i)=>short[i]).join(',')+'){'+b(f.body)+'}').join('')+b(ast.run.body)
 }
-function compile(s){let ast=parse(s),bytes=generate(ast);return {ast,bytes,compact:compact(ast)}}
+function compile(s,options={}){let ast=parse(s),bytes=generate(ast,options);return {ast,bytes,compact:compact(ast)}}
 function same(a,b){return a.length===b.length&&a.every((x,i)=>x===b[i])}
-function verifyPack(s){let r=compile(s),p=compile(r.compact);if(!same(r.bytes,p.bytes))throw Error('Сжатие изменило бинарник');return r}
+function verifyPack(s,options={}){let r=compile(s,options),p=compile(r.compact,options);if(!same(r.bytes,p.bytes))throw Error('Сжатие изменило бинарник');return r}
 async function createRuntime(bytes,options={}){
- let instance,output=[],steps=0,siz=0,max=Math.min(50000,options.maxSteps||50000);
+ let instance,output=[],steps=0,siz=0,max=Math.max(1,Math.min(50000,Math.floor(Number(options.maxSteps)||50000)));
  function push(s){s=String(s);siz+=s.length;if(output.length>=3000||siz>65536)throw Error('Лимит вывода');output.push(s)}
  ({instance}=await WebAssembly.instantiate(bytes,{trash:{number:push,text:(p,n)=>{if(p<0||n<0||p+n>65536)throw Error('Невалидная строка');push(dec.decode(new Uint8Array(instance.exports.memory.buffer,p,n)))},tick:()=>{if(++steps>max)throw Error('Лимит шагов: '+max)}}}));
- return {call(name,...args){if(name==='memory'||typeof instance.exports[name]!=='function')throw Error('Неизвестная функция экспорта');steps=0;output=[];siz=0;let value=instance.exports[name](...args);return {value,output:[...output],steps}},exports:instance.exports}
+ return {call(name,...args){
+  if(name==='memory'||typeof instance.exports[name]!=='function')throw Error('Неизвестная функция экспорта');
+  steps=0;output=[];siz=0;const fuel=instance.exports.__fuel;if(fuel)fuel.value=max;
+  let value;try{value=instance.exports[name](...args)}catch(err){if(fuel&&fuel.value<0)throw Error('Лимит шагов: '+max);throw err}
+  if(fuel)steps=max-fuel.value;return {value,output:[...output],steps}
+ },exports:instance.exports}
 }
 async function run(bytes,opt={}){const runtime=await createRuntime(bytes,opt);return runtime.call('run')}
 const API={lex,parse,compile,run,createRuntime,verifyPack,TrashError,same};if(typeof module==='object'&&module.exports)module.exports=API;else root.Trash=API;

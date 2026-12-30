@@ -14,7 +14,7 @@ function out(x){process.stdout.write(JSON.stringify(x)+'\n')}
 async function call(msg){
  let result;
  switch(msg.method){
- case 'initialize':result={protocolVersion:['2024-11-05','2025-03-26','2025-06-18'].includes(msg.params?.protocolVersion)?msg.params.protocolVersion:'2025-06-18',capabilities:{tools:{}},serverInfo:{name:'trash-compiler',version:'0.3.0'}};break;
+ case 'initialize':result={protocolVersion:['2024-11-05','2025-03-26','2025-06-18'].includes(msg.params?.protocolVersion)?msg.params.protocolVersion:'2025-06-18',capabilities:{tools:{}},serverInfo:{name:'trash-compiler',version:'0.3.1'}};break;
  case 'ping':result={};break;
  case 'tools/list':result={tools};break;
  case 'tools/call':{

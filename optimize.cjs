@@ -14,6 +14,6 @@ const exp=m=>JSON.stringify(WebAssembly.Module.exports(m).sort((x,y)=>x.name.loc
 assert.equal(exp(ma),exp(mb),'Export contract changed');
 const old=new Set(WebAssembly.Module.imports(ma).map(x=>JSON.stringify(x)));
 assert(WebAssembly.Module.imports(mb).every(x=>old.has(JSON.stringify(x))),'New import');
-assert(WebAssembly.Module.imports(mb).some(x=>x.module==='trash'&&x.name==='tick'),'Gas import removed');
+assert(WebAssembly.Module.exports(mb).some(x=>x.name==='__fuel'&&x.kind==='global')||WebAssembly.Module.imports(mb).some(x=>x.module==='trash'&&x.name==='tick'),'Fuel guard contract removed');
 fs.renameSync(tmp,output);
 console.log(JSON.stringify({mode,inputBytes:a.length,outputBytes:b.length,exportsIdentical:true,importsSubset:true,gasRetained:true,warning:'ABI validation alone is not semantic proof; run program tests before release'}));

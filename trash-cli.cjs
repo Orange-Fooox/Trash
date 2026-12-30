@@ -1,11 +1,11 @@
 #!/usr/bin/env node
 'use strict';
 const readline=require('node:readline'),T=require('./compiler.js');
-const RULES={version:'0.3.0',target:'wasm32',syntax:'@x=expr; @a[n]; a[i]=expr; >expr; >"text"; ~expr{...} &expr{...} ?expr{...}:{...} $f(x,y){^expr} f(expr,expr)',languages:'let/пусть/变量, print/печать/输出, array/массив/数组, repeat/повтори/重复, while/пока/当, if/если/如果, else/иначе/否则, fn/функция/函数, return/верни/返回',number:'i32',loop:'repeat evaluated once; while conditional; 50k steps/call',operators:'+-*/% == != < > <= >= && || !',state:'fixed arrays, bounds checked; persistent inside same WASM instance',api:{request:{action:'check | compile | run | pack | rules',source:'Trash text',calls:'optional [{name,args:[i32,...]}] for run'},response:{ok:'boolean',bytes:'number',compact:'string',wasmBase64:'compile only',output:'run only',error:'{message,line,column}'}}};
+const RULES={version:'0.3.1',target:'wasm32',syntax:'@x=expr; @a[n]; a[i]=expr; >expr; >"text"; ~expr{...} &expr{...} ?expr{...}:{...} $f(x,y){^expr} f(expr,expr)',languages:'let/пусть/变量, print/печать/输出, array/массив/数组, repeat/повтори/重复, while/пока/当, if/если/如果, else/иначе/否则, fn/функция/函数, return/верни/返回',number:'i32',loop:'repeat evaluated once; while conditional; 50k steps/call',operators:'+-*/% == != < > <= >= && || !',state:'fixed arrays, bounds checked; persistent inside same WASM instance',api:{request:{action:'check | compile | run | pack | rules',source:'Trash text',calls:'optional [{name,args:[i32,...]}] for run'},response:{ok:'boolean',bytes:'number',compact:'string',wasmBase64:'compile only',output:'run only',error:'{message,line,column}'}}};
 async function request(q){
  if(!q||typeof q!=='object'||!['check','compile','run','pack','rules'].includes(q.action))throw Error('action: check|compile|run|pack|rules');
  if(q.action==='rules')return RULES;if(typeof q.source!=='string')throw Error('source must be string');
- const r=T.verifyPack(q.source);let out={version:'0.3.0',bytes:r.bytes.length,compact:r.compact,verifiedIdentical:true,exports:r.ast.functions.map(f=>({name:f.name,arity:f.params.length}))};
+ const r=T.verifyPack(q.source);let out={version:'0.3.1',bytes:r.bytes.length,compact:r.compact,verifiedIdentical:true,exports:r.ast.functions.map(f=>({name:f.name,arity:f.params.length}))};
  if(q.action==='compile')out.wasmBase64=Buffer.from(r.bytes).toString('base64');
  if(q.action==='run'){
   if(q.calls===undefined)Object.assign(out,await T.run(r.bytes));
