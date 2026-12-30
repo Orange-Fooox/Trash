@@ -1,0 +1,174 @@
+<!doctype html><html lang="ru"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>Шахматы · Trash 0.3</title>
+<style>
+:root{--bg:#e9e8e3;--paper:#fff;--text:#242a31;--slate:#415368;--light:#e8e5d9;--dark:#8798a8;--blue:#254f86;--gold:#e2ab4b;--line:#d6d6ce}*{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--text);font:15px/1.5 system-ui,"Segoe UI",sans-serif}.page{max-width:1240px;margin:0 auto;padding:22px clamp(12px,3vw,36px)}header{display:flex;justify-content:space-between;align-items:end;border-bottom:1px solid #b9bebd;padding-bottom:13px;gap:12px}h1{font:800 clamp(29px,4vw,47px)/1 system-ui;letter-spacing:-.06em;margin:4px 0}.brand{font-size:11px;font-weight:750;color:var(--blue);letter-spacing:.12em;text-transform:uppercase}.tag{font-size:12px;text-align:right;color:#5c6670;font-family:monospace}.layout{display:grid;grid-template-columns:minmax(0,680px) minmax(230px,1fr);gap:24px;margin:22px 0}.frame{width:100%;padding:12px 20px 22px 24px;background:#364653;box-shadow:0 10px 25px #15283920;border-radius:3px;position:relative}.board{display:grid;grid-template-columns:repeat(8,1fr);grid-template-rows:repeat(8,1fr);width:100%;aspect-ratio:1;box-shadow:0 1px 0 #0008;position:relative}.sq{position:relative;display:flex;align-items:center;justify-content:center;border:0;margin:0;padding:0;font:inherit;cursor:pointer;user-select:none;touch-action:manipulation;aspect-ratio:1;min-width:0}.sq.light{background:var(--light)}.sq.dark{background:var(--dark)}.sq:hover{box-shadow:inset 0 0 0 3px #254f8699}.sq:focus-visible{z-index:2;outline:3px solid #1b4cb1;outline-offset:-3px}.sq.last{background:#d7b96f}.sq.selected{background:#f1cf75;box-shadow:inset 0 0 0 3px #916416}.sq.check{background:#d47b74}.piece{font-family:"DejaVu Sans","Segoe UI Symbol","Noto Sans Symbols 2",serif;line-height:1;font-size:clamp(25px,6.2vw,62px);color:#13212e;z-index:1;text-shadow:0 1px 0 #0004}.piece.white{color:#faf8ee;text-shadow:-1px -1px 0 #263746,1px -1px 0 #263746,-1px 1px 0 #263746,1px 1px 0 #263746,0 3px 3px #1c29354d}.piece.black{color:#263746;text-shadow:0 1px 1px #fff6}.dot{position:absolute;width:23%;height:23%;border-radius:50%;background:#24487380;z-index:2;pointer-events:none}.capture .dot{width:90%;height:90%;border:5px solid #254f86aa;background:none}.coord{position:absolute;pointer-events:none;font:10px monospace;color:#f4f5f7}.ranks{position:absolute;left:7px;top:12px;bottom:22px;display:grid;grid-template-rows:repeat(8,1fr);align-items:center}.files{position:absolute;left:24px;right:20px;bottom:3px;display:grid;grid-template-columns:repeat(8,1fr);text-align:center}.side{background:#fff;border:1px solid #d1d5d2;display:flex;flex-direction:column;min-height:0}.side section{padding:15px 18px;border-bottom:1px solid var(--line)}.label{font-size:11px;font-weight:750;letter-spacing:.07em;color:#6a7479;text-transform:uppercase}.turn{font-size:25px;font-weight:800;letter-spacing:-.03em;margin:4px 0}.turn span{color:var(--blue)}.status{color:#626e76;font-size:13px;min-height:23px}.actions{display:flex;gap:6px;flex-wrap:wrap}.btn{font:650 13px system-ui;min-height:42px;border:1px solid #a9b1b4;padding:8px 13px;background:#fff;color:#30414e;border-radius:3px;cursor:pointer}.btn:hover{background:#eff3f5}.btn.main{background:#304a6b;color:white;border-color:#304a6b}.btn:disabled{opacity:.45;cursor:not-allowed}.btn:focus-visible{outline:3px solid #346ab7;outline-offset:2px}.history{flex:1;min-height:165px;max-height:405px;overflow:auto;padding:10px 18px}.history-row{display:grid;grid-template-columns:32px 1fr 1fr;font:13px/1.8 monospace;border-bottom:1px solid #e9eae7;padding:4px 2px;color:#35465a}.history-row:nth-child(even){background:#f4f6f7}.history-row .idx{color:#8d979f}.foot{font-size:12px;color:#67737b;padding:10px 18px}.promo{position:absolute;inset:0;background:#2438499e;display:grid;place-items:center;z-index:10}.promo[hidden]{display:none}.promo div{max-width:320px;background:white;padding:18px 20px;box-shadow:0 4px 30px #0003;border-radius:4px;color:#30414e;text-align:center}.promo button{font-size:36px;min-width:55px;font-family:"DejaVu Sans","Segoe UI Symbol",serif}.promo p{margin-top:0}.msg{padding:9px 0;color:#3e5e7a;font-size:13px}.small{font-size:12px;line-height:1.6;color:#6e7984}footer{border-top:1px solid #b9bebd;padding-top:12px;display:flex;justify-content:space-between;gap:12px;color:#67737b;font-size:11px}
+@media(max-width:780px){.page{padding:12px}.layout{display:flex;flex-direction:column;gap:14px;margin:13px 0}.frame{padding:8px 12px 18px 18px}.ranks{left:4px;top:8px;bottom:18px}.files{left:18px;right:12px;bottom:2px}.piece{font-size:clamp(26px,8vw,55px)}.side{min-height:180px}.history{max-height:175px;min-height:72px}.side section{padding:12px}.history{padding:4px 12px}header .tag{font-size:9px}.turn{font-size:20px}}
+</style></head><body><main class="page"><header><div><div class="brand">Trash 0.3 · шахматный движок</div><h1>Шахматы</h1></div><div class="tag">ШАХМАТНЫЙ ДВИЖОК<br>WASM · ОФЛАЙН</div></header>
+<div class="layout"><div class="frame"><div id="ranks" class="ranks coord"></div><div id="board" class="board" role="grid" aria-label="Шахматная доска"></div><div class="files coord" id="files"></div><div id="promo" class="promo" hidden><div><p>Выбери фигуру для превращения</p><button class="btn" data-promo="5" aria-label="Ферзь">♕</button><button class="btn" data-promo="4" aria-label="Ладья">♖</button><button class="btn" data-promo="3" aria-label="Слон">♗</button><button class="btn" data-promo="2" aria-label="Конь">♘</button><button id="cancelPromo" class="btn">Отмена</button></div></div></div>
+<aside class="side"><section><div class="label">Очередь хода</div><div class="turn" id="turnLabel">Белые</div><div class="status" id="status" aria-live="polite">Загрузка движка…</div></section><section><div class="actions"><button class="btn main" id="reset">Новая партия</button><button class="btn" id="undo" disabled>Отменить</button><button class="btn" id="flip">Повернуть</button><button class="btn" id="draw" hidden>Заявить ничью</button></div><div class="msg" id="message">Выбери фигуру.</div></section><section><div class="label">История ходов</div></section><div class="history" id="history"><div class="small">Партия ещё не началась.</div></div><div class="foot">Два игрока за одним экраном. Правила и проверка ходов выполняются в скомпилированном Trash, а не в JavaScript.</div></aside></div>
+<footer><span>TRASH CHESS · исходник → WebAssembly</span><span>Работает без интернета</span></footer>
+</main><script>(function(root){
+'use strict';
+class TrashError extends Error{constructor(token,msg){super(msg);this.name='TrashError';this.line=token?.line||1;this.column=token?.column||1}}
+const words=new Map(Object.entries({let:'let','пусть':'let','переменная':'let',print:'print','печать':'print','вывод':'print',repeat:'repeat','повтори':'repeat',if:'if','если':'if',else:'else','иначе':'else',set:'set','установи':'set','变量':'let','令':'let','输出':'print','打印':'print','重复':'repeat','如果':'if','否则':'else','设置':'set',create:'create','создай':'create','创建变量':'createzh',variable:'variable','переменную':'variable',with:'with','со':'with',value:'value','значением':'value','值为':'value',increase:'inc','увеличь':'inc','增加':'inczh',by:'by','на':'by',show:'print',display:'print','выведи':'print','显示':'print',times:'times','раз':'times','次':'times',equals:'==','равно':'==','等于':'==',fn:'fn','функция':'fn','函数':'fn',array:'array','массив':'array','数组':'array',return:'return','верни':'return','返回':'return',while:'while','пока':'while','当':'while'}));
+const ops={'==':0x46,'!=':0x47,'<':0x48,'>':0x4a,'<=':0x4c,'>=':0x4e,'+':0x6a,'-':0x6b,'*':0x6c,'/':0x6d,'%':0x6f};
+const priority={'||':1,'&&':2,'==':3,'!=':3,'<':4,'>':4,'<=':4,'>=':4,'+':5,'-':5,'*':6,'/':6,'%':6};
+function lex(src){
+ if(typeof src!=='string'||src.length>24000)throw new TrashError(null,'Исходник больше 24 000 символов или не текст');
+ let t=[],i=0,line=1,column=1;function add(k,v,l=line,c=column){t.push({k,v,line:l,column:c});if(t.length>12000)throw new TrashError(t.at(-1),'Слишком много токенов')}
+ while(i<src.length){let s=src.slice(i),c=src[i],l=line,p=column,m;
+  if(c==='\r'){i++;continue}if(c==='\n'){add(';',';',l,p);i++;line++;column=1;continue}if(/\s/.test(c)){i++;column++;continue}
+  if(s.startsWith('//')||c==='#'){let n=s.indexOf('\n');if(n===-1)break;i+=n;column+=n;continue}
+  if(c==='"'){m=s.match(/^"(?:[^"\\\r\n]|\\.)*"/u);if(!m)throw new TrashError({line:l,column:p},'Незакрытая строка');let v;try{v=JSON.parse(m[0])}catch{throw new TrashError({line:l,column:p},'Неверная последовательность в строке')}add('str',v,l,p);i+=m[0].length;column+=m[0].length;continue}
+  if(m=s.match(/^\d+/)){let v=Number(m[0]);if(!Number.isInteger(v)||v>2147483647)throw new TrashError({line:l,column:p},'Число вне диапазона i32');add('num',v,l,p);i+=m[0].length;column+=m[0].length;continue}
+  if(m=s.match(/^[\p{L}_][\p{L}\p{N}_]*/u)){let v=m[0],k=words.get(v)||'id';add(k,v,l,p);i+=v.length;column+=v.length;continue}
+  const double=s.slice(0,2);if(['==','!=','<=','>=','&&','||'].includes(double)){add(double,double,l,p);i+=2;column+=2;continue}
+  if('@>~?:=;{}()+-*/%<[],$^&!'.includes(c)){add(c,c,l,p);i++;column++;continue}
+  throw new TrashError({line:l,column:p},'Неизвестный символ: '+c)
+ }
+ add('eof','');return t
+}
+function parse(src){
+ const tokens=lex(src),arrays=new Map(),functions=new Map(),refs=[];let at=0,nest=0,exprDepth=0,cells=0;
+ const peek=()=>tokens[at],take=()=>tokens[at++],is=k=>peek().k===k,maybe=k=>is(k)?take():null;
+ function need(k,msg='Ожидалось '+k){if(!is(k))throw new TrashError(peek(),msg);return take()}
+ function seps(){while(is(';'))take()}function terminator(){if(is(';'))seps();else if(!is('}')&&!is('eof'))throw new TrashError(peek(),'Нужна новая строка или ;')}
+ let scope={name:'run',locals:new Map(),params:[],loops:0,body:[]};
+ const run=scope;
+ function lookup(t){if(!scope.locals.has(t.v))throw new TrashError(t,'Неизвестная переменная: '+t.v);return scope.locals.get(t.v)}
+ function declare(t){if(scope.locals.has(t.v))throw new TrashError(t,'Повторное объявление: '+t.v);if(scope.locals.size>=512)throw new TrashError(t,'Слишком много переменных');const i=scope.locals.size;scope.locals.set(t.v,i);return i}
+ function arr(t){const a=arrays.get(t.v);if(!a)throw new TrashError(t,'Неизвестный массив: '+t.v);return a}
+ function args(){let a=[];need('(');if(!is(')')){a.push(expr());while(maybe(','))a.push(expr())}need(')');return a}
+ function expr(min=1){
+  if(++exprDepth>64)throw new TrashError(peek(),'Слишком глубокое выражение');
+  const t=take();let x;
+  if(t.k==='num')x={k:'n',v:t.v};
+  else if(t.k==='id'){
+   if(is('(')){const a=args();x={k:'call',name:t.v,a,t};refs.push(x)}
+   else if(maybe('[')){let i=expr();need(']');x={k:'arr',name:t.v,base:arr(t).base,size:arr(t).size,i}}
+   else x={k:'v',idx:lookup(t)};
+  }else if(t.k==='-'||t.k==='!')x={k:'un',op:t.k,x:expr(7)};
+  else if(t.k==='('){x=expr();need(')')}else throw new TrashError(t,'Ожидалось числовое выражение');
+  while(priority[peek().k]>=min){const op=take().k;x={k:'bin',op,a:x,b:expr(priority[op]+1)}}
+  exprDepth--;return x
+ }
+ function block(){need('{');if(++nest>40)throw new TrashError(peek(),'Слишком много вложений');const b=body(true);need('}');nest--;return b}
+ function declaration(t,form){
+  if(form==='create')need('variable');
+  const n=need('id','Нужно имя');
+  if(maybe('[')){
+   if(scope!==run||nest)throw new TrashError(n,'Массив должен быть объявлен на верхнем уровне');
+   if(arrays.has(n.v)||run.locals.has(n.v)||functions.has(n.v))throw new TrashError(n,'Повторное имя: '+n.v);
+   const size=need('num','Нужен фиксированный размер массива').v;need(']');
+   if(size<1||cells+size>10000)throw new TrashError(n,'Массивы: суммарно от 1 до 10000 элементов');
+   arrays.set(n.v,{name:n.v,base:cells*4,size});cells+=size;terminator();return null
+  }
+  if(form==='array')throw new TrashError(n,'Нужен размер массива [n]');
+  if(nest>(scope===run?0:1))throw new TrashError(t,'Объявляй переменные в начале функции или верхнего уровня');
+  if(form==='create'){need('with');need('value')}else if(form==='createzh'){need('value')}else need('=');
+  const x=expr();const idx=declare(n);terminator();return {k:'let',idx,x}
+ }
+ function func(){
+  if(scope!==run||nest)throw new TrashError(peek(),'Функции объявляются сверху');
+  const n=need('id','Нужно имя функции');if(['run','memory'].includes(n.v)||functions.has(n.v)||arrays.has(n.v))throw new TrashError(n,'Зарезервированное или повторное имя функции');
+  if(functions.size>=128)throw new TrashError(n,'Слишком много функций');
+  const f={name:n.v,locals:new Map(),params:[],loops:0,body:[]};functions.set(n.v,f);scope=f;need('(');
+  if(!is(')')){do{const p=need('id');f.params.push(p.v);declare(p)}while(maybe(','))}
+  need(')');if(f.params.length>16)throw new TrashError(n,'Не больше 16 аргументов');
+  f.body=block();scope=run;seps();
+  function returns(b){let last=b.at(-1);return !!last&&(last.k==='ret'||(last.k==='if'&&returns(last.b)&&returns(last.e)))}
+  if(!returns(f.body))throw new TrashError(n,'Функция обязана вернуть значение на каждом завершающем пути');
+  return null
+ }
+ function stmt(){
+  const t=peek();
+  if(is('let')||is('@')||is('array')||is('create')||is('createzh'))return declaration(t,take().k)
+  if(maybe('fn')||maybe('$'))return func();
+  if(maybe('print')||maybe('>')){let x=is('str')?{k:'str',v:take().v}:expr();terminator();return {k:'out',x}}
+  if(maybe('repeat')||maybe('~')){let x=expr(),id=scope.loops++;maybe('times');let b=block();seps();return {k:'loop',x,id,b}}
+  if(maybe('while')||maybe('&')){let x=expr(),b=block();seps();return {k:'while',x,b}}
+  if(maybe('if')||maybe('?')){let x=expr(),b=block();seps();let e=[];if(maybe('else')||maybe(':')){e=block();seps()}return {k:'if',x,b,e}}
+  if(maybe('return')||maybe('^')){if(scope===run)throw new TrashError(t,'return только в функции');let x=expr();terminator();return {k:'ret',x}}
+  if(is('inc')||is('inczh')){const f=take().k,n=need('id');let idx=lookup(n);if(f==='inc')need('by');let x={k:'bin',op:'+',a:{k:'v',idx},b:expr()};terminator();return {k:'set',idx,x}}
+  if(maybe('set')||is('id')){
+   const n=need('id');if(is('(')){const a=args(),x={k:'call',name:n.v,a,t:n};refs.push(x);terminator();return {k:'drop',x}}
+   if(maybe('[')){let i=expr();need(']');const a=arr(n);need('=');let x=expr();terminator();return {k:'astore',name:n.v,base:a.base,size:a.size,i,x}}
+   let idx=lookup(n);need('=');let x=expr();terminator();return {k:'set',idx,x}
+  }
+  throw new TrashError(t,'Неизвестная команда: '+t.v)
+ }
+ function body(inner){const a=[];seps();while(!is('eof')&&!is('}')){let s=stmt();if(s)a.push(s);seps()}if(!inner&&!is('eof'))throw new TrashError(peek(),'Лишняя закрывающая }');return a}
+ run.body=body(false);
+ for(const r of refs){const f=functions.get(r.name);if(!f)throw new TrashError(r.t,'Неизвестная функция: '+r.name);if(f.params.length!==r.a.length)throw new TrashError(r.t,'Неверное количество аргументов: '+r.name)}
+ return {run,functions:[...functions.values()],arrays:[...arrays.values()],cells}
+}
+const enc=new TextEncoder(),dec=new TextDecoder();
+const u=n=>{let v=[];do{let b=n&127;n>>>=7;v.push(b|(n?128:0))}while(n);return v};
+const signed=n=>{let v=[],end=false;n|=0;while(!end){let b=n&127;n>>=7;end=(n===0&&(b&64)===0)||(n===-1&&(b&64)!==0);v.push(b|(end?0:128))}return v};
+const str=s=>{let b=[...enc.encode(s)];return [...u(b.length),...b]},vec=a=>[...u(a.length),...a.flat()],sec=(id,a)=>[id,...u(a.length),...a];
+function generate(ast){
+ const data=[],fnIdx=new Map(ast.functions.map((f,i)=>[f.name,4+i]));let offset=ast.cells*4;
+ const types=[[0x60,1,0x7f,0],[0x60,2,0x7f,0x7f,0],[0x60,0,0]],arity=new Map();
+ const fnTypes=ast.functions.map(f=>{let n=f.params.length;if(!arity.has(n)){arity.set(n,types.length);types.push([0x60,...u(n),...Array(n).fill(0x7f),1,0x7f])}return arity.get(n)});
+ function fn(f,isRun){
+  const code=[],temp=f.locals.size+f.loops,emit=(...x)=>code.push(...x),icon=n=>emit(0x41,...signed(n)),get=n=>emit(0x20,...u(n)),set=n=>emit(0x21,...u(n)),call=n=>emit(0x10,...u(n));
+  function addr(x){e(x.i);set(temp);get(temp);icon(x.size);emit(0x49,0x45,0x04,0x40,0x00,0x0b);get(temp);icon(4);emit(0x6c);icon(x.base);emit(0x6a)}
+  function e(x){switch(x.k){
+   case'n':icon(x.v);break;case'v':get(x.idx);break;
+   case'arr':addr(x);emit(0x28,2,0);break;
+   case'call':x.a.forEach(e);call(fnIdx.get(x.name));break;
+   case'un':if(x.op==='!'){e(x.x);emit(0x45)}else{icon(0);e(x.x);emit(0x6b)}break;
+   case'bin':if(x.op==='&&'){e(x.a);emit(0x04,0x7f);e(x.b);emit(0x45,0x45,0x05);icon(0);emit(0x0b)}
+    else if(x.op==='||'){e(x.a);emit(0x04,0x7f);icon(1);emit(0x05);e(x.b);emit(0x45,0x45,0x0b)}
+    else{e(x.a);e(x.b);emit(ops[x.op])}break;
+   default:throw Error('internal expression')
+  }}
+  function b(list){for(const s of list){call(2);switch(s.k){
+  case'let':case'set':e(s.x);set(s.idx);break;
+  case'astore':addr(s);e(s.x);emit(0x36,2,0);break;
+  case'drop':e(s.x);emit(0x1a);break;
+  case'ret':e(s.x);emit(0x0f);break;
+  case'out':if(s.x.k==='str'){let bytes=[...enc.encode(s.x.v)];if(offset+bytes.length>65536)throw new TrashError(null,'Строки не помещаются в память');icon(offset);icon(bytes.length);call(1);data.push([0,0x41,...signed(offset),0x0b,...u(bytes.length),...bytes]);offset+=bytes.length}else{e(s.x);call(0)}break;
+  case'if':e(s.x);emit(0x04,0x40);b(s.b);if(s.e.length){emit(0x05);b(s.e)}emit(0x0b);break;
+  case'loop':{let n=f.locals.size+s.id;e(s.x);set(n);emit(0x02,0x40,0x03,0x40);get(n);icon(0);emit(0x4c,0x0d,1);call(2);b(s.b);get(n);icon(1);emit(0x6b);set(n);emit(0x0c,0,0x0b,0x0b);break}
+  case'while':emit(0x02,0x40,0x03,0x40);call(2);e(s.x);emit(0x45,0x0d,1);b(s.b);emit(0x0c,0,0x0b,0x0b);break;
+  default:throw Error('internal statement')
+  }}}
+  call(2);b(f.body);if(!isRun)emit(0x00);emit(0x0b);const num=f.locals.size-f.params.length+f.loops+1,fun=[1,...u(num),0x7f,...code];return [...u(fun.length),...fun];
+ }
+ const bodies=[fn(ast.run,true),...ast.functions.map(f=>fn(f,false))],imports=vec([[...str('trash'),...str('number'),0,0],[...str('trash'),...str('text'),0,1],[...str('trash'),...str('tick'),0,2]]);
+ const exports=vec([[...str('run'),0,3],[...str('memory'),2,0],...ast.functions.map((f,i)=>[...str(f.name),0,...u(4+i)])]);
+ const bytes=new Uint8Array([0,97,115,109,1,0,0,0,...sec(1,vec(types)),...sec(2,imports),...sec(3,[...u(fnTypes.length+1),2,...fnTypes.flatMap(u)]),...sec(5,[1,1,1,1]),...sec(7,exports),...sec(10,vec(bodies)),...(data.length?sec(11,vec(data)):[])]);
+ if(!WebAssembly.validate(bytes))throw Error('Ошибка внутренней генерации WASM');return bytes
+}
+const name=i=>i<26?String.fromCharCode(97+i):'a'+i;
+function compact(ast){
+ const reserved=new Set([...ast.arrays.map(a=>a.name),...ast.functions.map(f=>f.name)]);const short=[];for(let i=0;short.length<512;i++){const s=name(i);if(!reserved.has(s))short.push(s)}
+ function e(x,parent=0){if(x.k==='n')return String(x.v);if(x.k==='v')return short[x.idx];if(x.k==='str')return JSON.stringify(x.v);if(x.k==='arr')return x.name+'['+e(x.i)+']';if(x.k==='call')return x.name+'('+x.a.map(a=>e(a)).join(',')+')';if(x.k==='un'){let s=x.op+e(x.x,7);return parent>7?'('+s+')':s}let p=priority[x.op],s=e(x.a,p)+x.op+e(x.b,p+1);return p<parent?'('+s+')':s}
+ function b(a){return a.map(s=>{switch(s.k){case'let':return '@'+short[s.idx]+'='+e(s.x)+';';case'set':return short[s.idx]+'='+e(s.x)+';';case'astore':return s.name+'['+e(s.i)+']='+e(s.x)+';';case'out':return '>'+e(s.x)+';';case'ret':return '^'+e(s.x)+';';case'drop':return e(s.x)+';';case'loop':return '~'+e(s.x)+'{'+b(s.b)+'}';case'while':return '&'+e(s.x)+'{'+b(s.b)+'}';case'if':return '?'+e(s.x)+'{'+b(s.b)+'}'+(s.e.length?':{'+b(s.e)+'}':'')}}).join('').replace(/;$/,'')}
+ return ast.arrays.map(a=>'@'+a.name+'['+a.size+'];').join('')+ast.functions.map(f=>'$'+f.name+'('+f.params.map((_,i)=>short[i]).join(',')+'){'+b(f.body)+'}').join('')+b(ast.run.body)
+}
+function compile(s){let ast=parse(s),bytes=generate(ast);return {ast,bytes,compact:compact(ast)}}
+function same(a,b){return a.length===b.length&&a.every((x,i)=>x===b[i])}
+function verifyPack(s){let r=compile(s),p=compile(r.compact);if(!same(r.bytes,p.bytes))throw Error('Сжатие изменило бинарник');return r}
+async function createRuntime(bytes,options={}){
+ let instance,output=[],steps=0,siz=0,max=Math.min(50000,options.maxSteps||50000);
+ function push(s){s=String(s);siz+=s.length;if(output.length>=3000||siz>65536)throw Error('Лимит вывода');output.push(s)}
+ ({instance}=await WebAssembly.instantiate(bytes,{trash:{number:push,text:(p,n)=>{if(p<0||n<0||p+n>65536)throw Error('Невалидная строка');push(dec.decode(new Uint8Array(instance.exports.memory.buffer,p,n)))},tick:()=>{if(++steps>max)throw Error('Лимит шагов: '+max)}}}));
+ return {call(name,...args){if(name==='memory'||typeof instance.exports[name]!=='function')throw Error('Неизвестная функция экспорта');steps=0;output=[];siz=0;let value=instance.exports[name](...args);return {value,output:[...output],steps}},exports:instance.exports}
+}
+async function run(bytes,opt={}){const runtime=await createRuntime(bytes,opt);return runtime.call('run')}
+const API={lex,parse,compile,run,createRuntime,verifyPack,TrashError,same};if(typeof module==='object'&&module.exports)module.exports=API;else root.Trash=API;
+})(typeof globalThis!=='undefined'?globalThis:this);
+</script><script>const wasm64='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',size=1613*4;const $=id=>document.getElementById(id),pieces=['','♟','♞','♝','♜','♛','♚'],names=['','пешка','конь','слон','ладья','ферзь','король'];let rt,selected=-1,dests=[],flipped=false,last=[],history=[],pending=null,gameOver=false,claimed=false;const call=(n,...a)=>rt.call(n,...a).value;const coord=p=>'abcdefgh'[p%8]+(Math.floor(p/8)+1);const say=t=>$('message').textContent=t;
+function state(){return {board:Array.from({length:64},(_,i)=>call('square',i)),turn:call('turn'),status:call('status')}}
+function snapshot(){return new Uint8Array(rt.exports.memory.buffer).slice(0,size)}
+function reset(){call('reset');history=[];selected=-1;dests=[];last=[];pending=null;claimed=false;gameOver=false;$('promo').hidden=true;say('Выбери фигуру.');render()}
+function drawStatus(s){let st=s.status;gameOver=claimed||[2,3,5,6].includes(st);$('turnLabel').textContent=s.turn===1?'Белые':'Чёрные';$('draw').hidden=st!==4||claimed;let msg=claimed?'Ничья заявлена':st===2?(s.turn===1?'Мат. Чёрные победили.':'Мат. Белые победили.'):st===3?'Пат. Ничья.':st===5?'Ничья: недостаточно материала.':st===6?'Автоматическая ничья.':st===4?'Можно заявить ничью.':st===1?'Шах!':'Партия продолжается.';$('status').textContent=msg;$('undo').disabled=history.length===0}
+function render(){let s=state(),b=$('board');drawStatus(s);b.replaceChildren();for(let r=0;r<8;r++)for(let f=0;f<8;f++){let file=flipped?7-f:f,rank=flipped?r:7-r,i=rank*8+file,p=s.board[i],button=document.createElement('button');button.className='sq '+((rank+file)%2===0?'dark':'light');button.dataset.square=coord(i);button.setAttribute('role','gridcell');button.setAttribute('aria-label',coord(i)+(p?' '+(p>0?'белый ':'чёрный ')+names[Math.abs(p)]:' пусто'));if(last.includes(i))button.classList.add('last');if(selected===i)button.classList.add('selected');if(s.status===1&&Math.abs(p)===6&&Math.sign(p)===s.turn)button.classList.add('check');if(p){let e=document.createElement('span');e.className='piece '+(p>0?'white':'black');e.textContent=pieces[Math.abs(p)];button.append(e)}if(dests.includes(i)){let e=document.createElement('span');e.className='dot';button.append(e);if(p)button.classList.add('capture')}button.onclick=()=>select(i);b.append(button)}
+ $('files').replaceChildren(...Array.from({length:8},(_,i)=>{let x=document.createElement('span');x.textContent='abcdefgh'[flipped?7-i:i];return x}));$('ranks').replaceChildren(...Array.from({length:8},(_,i)=>{let x=document.createElement('span');x.textContent=flipped?i+1:8-i;return x}));
+ const h=$('history');h.replaceChildren();if(!history.length){let t=document.createElement('div');t.className='small';t.textContent='Партия ещё не началась.';h.append(t)}else{for(let i=0;i<history.length;i+=2){let row=document.createElement('div');row.className='history-row';for(let [j,t] of [String(i/2+1)+'.',history[i].label,history[i+1]?.label||''].entries()){let span=document.createElement('span');if(!j)span.className='idx';span.textContent=t;row.append(span)}h.append(row)}h.scrollTop=h.scrollHeight}}
+function doMove(to,prom=5){const f=selected,before=snapshot(),piece=call('square',f),cap=call('square',to);if(!call('play',f,to,prom)){say('Этот ход недопустим.');return}let label=coord(f)+(cap?'×':'–')+coord(to);if(Math.abs(piece)===1&&(to<8||to>=56))label+='='+['','','К','С','Л','Ф'][prom];if(Math.abs(piece)===6&&Math.abs(f-to)===2)label=to>f?'O-O':'O-O-O';let st=call('status');if(st===1)label+='+';if(st===2)label+='#';history.push({before,label,from:f,to});last=[f,to];selected=-1;dests=[];say(label);render()}
+function select(i){if(gameOver||pending!==null)return;let p=call('square',i),side=call('turn');if(selected!==-1&&dests.includes(i)){let isPromo=Math.abs(call('square',selected))===1&&(i<8||i>=56);if(isPromo){pending=i;$('promo').hidden=false;return}doMove(i);return}if(p&&Math.sign(p)===side){selected=i;dests=Array.from({length:64},(_,j)=>j).filter(j=>call('legal',i,j,5));say(coord(i)+' · допустимых ходов '+dests.length)}else {selected=-1;dests=[];say('Выбери свою фигуру.')}render()}
+$('reset').onclick=()=>{if(rt)reset()};$('flip').onclick=()=>{flipped=!flipped;if(rt)render()};$('undo').onclick=()=>{if(!history.length)return;let h=history.pop();new Uint8Array(rt.exports.memory.buffer).set(h.before);last=history.length?[history.at(-1).from,history.at(-1).to]:[];selected=-1;dests=[];claimed=false;say('Ход отменён.');render()};$('draw').onclick=()=>{claimed=true;render()};document.querySelectorAll('[data-promo]').forEach(b=>b.onclick=()=>{let to=pending;pending=null;$('promo').hidden=true;doMove(to,+b.dataset.promo)});$('cancelPromo').onclick=()=>{pending=null;$('promo').hidden=true};
+window.addEventListener('load',async()=>{try{rt=await Trash.createRuntime(Uint8Array.from(atob(wasm64),c=>c.charCodeAt(0)));reset();window.chessReady=true;window.chessRead=()=>({state:state(),moves:history.length,gameOver})}catch(e){$('status').textContent='Ошибка загрузки: '+e.message;console.error(e)}});
+</script></body></html>
