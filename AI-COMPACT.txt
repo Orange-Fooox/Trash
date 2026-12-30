@@ -1,0 +1,1 @@
+TRASH i32: @a=1; declarations top-level. a=expr; assignment. >expr; >"text"; output. ~n{...} repeat; ?expr{...}:{...} if/else. +-*/% == != < > <= >= (). ; or newline, optional before }/EOF. Short names. Only these constructs. JSON {action:"run|check|pack|compile",source:"..."}. 50k step limit.

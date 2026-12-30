@@ -1,0 +1,67 @@
+[
+  {
+    "name": "Сумма 100 начислений",
+    "src": "create variable sum with value 0\nrepeat 100 times {increase sum by 7}\nshow sum",
+    "rust": "fn main(){let mut s=0;for _ in 0..100{s+=7}println!(\"{}\",s)}",
+    "compact": "@a=0;~100{a=a+7}>a",
+    "output": "700",
+    "wasmBytes": 155,
+    "tokens": {
+      "src": 21,
+      "compact": 14,
+      "rust": 24
+    }
+  },
+  {
+    "name": "Условное начисление",
+    "src": "let count=17\nlet total=0\nif count>10 {total=count*5} else {total=count*3}\nprint total",
+    "rust": "fn main(){let n=17;println!(\"{}\",if n>10{n*5}else{n*3})}",
+    "compact": "@a=17;@b=0;?a>10{b=a*5}:{b=a*3}>b",
+    "output": "85",
+    "wasmBytes": 150,
+    "tokens": {
+      "src": 29,
+      "compact": 26,
+      "rust": 25
+    }
+  },
+  {
+    "name": "Вложенный расчёт",
+    "src": "let result=0\nrepeat 17 {repeat 19{result=result+4}}\nprint result",
+    "rust": "fn main(){let mut n=0;for _ in 0..17{for _ in 0..19{n+=4}}println!(\"{}\",n)}",
+    "compact": "@a=0;~17{~19{a=a+4}}>a",
+    "output": "1292",
+    "wasmBytes": 184,
+    "tokens": {
+      "src": 20,
+      "compact": 17,
+      "rust": 33
+    }
+  },
+  {
+    "name": "Последовательность Фибоначчи",
+    "src": "let a=0\nlet b=1\nlet temp=0\nrepeat 20 {temp=a+b; a=b; b=temp}\nprint a\nprint b",
+    "rust": "fn main(){let(mut a,mut b)=(0,1);for _ in 0..20{(a,b)=(b,a+b)}println!(\"{}\\n{}\",a,b)}",
+    "compact": "@a=0;@b=1;@c=0;~20{c=a+b;a=b;b=c}>a;>b",
+    "output": "6765\n10946",
+    "wasmBytes": 184,
+    "tokens": {
+      "src": 34,
+      "compact": 30,
+      "rust": 40
+    }
+  },
+  {
+    "name": "Проверки и вывод",
+    "src": "let x=0\nlet even=0\nlet odd=0\nrepeat 25{x=x+1; if x%2==0{even=even+x}else{odd=odd+x}}\nprint even\nprint odd",
+    "rust": "fn main(){let(mut e,mut o)=(0,0);for x in 1..=25{if x%2==0{e+=x}else{o+=x}}println!(\"{}\\n{}\",e,o)}",
+    "compact": "@a=0;@b=0;@c=0;~25{a=a+1;?a%2==0{b=b+a}:{c=c+a}}>b;>c",
+    "output": "156\n169",
+    "wasmBytes": 204,
+    "tokens": {
+      "src": 46,
+      "compact": 42,
+      "rust": 47
+    }
+  }
+]
