@@ -1,15 +1,16 @@
 #!/usr/bin/env node
 'use strict';
 const T=require('./compiler');
-const readline=require('node:readline'),G=require('./graph.cjs'),fs=require('node:fs'),path=require('node:path'),TOK=require('./tokenizer-client.cjs');
-// Session-local, bounded immutable compiled programs. Handles are monotonic within session.
+const readline=require('node:readline'),G=require('./graph.cjs'),fs=require('node:fs'),path=require('node:path'),crypto=require('node:crypto'),TOK=require('./tokenizer-client.cjs');
+// Session-local, bounded immutable compiled programs; numeric content fingerprints are stable on reload.
 const RULES='i32 default. @x=1;@a[8];a[i]=x;x=expr;x++;x+=e;>expr;>"text";$f(x){^expr} f(2);~n{…} &e{…} ?e{…}:{…}. ;/newline. :f64 types, e.g. $f(x:f64):f64{^x/2.0}. f64(x),trunc_i32,floor_f64,abs_f64,round_f32. + - * / % == != < > <= >= && || !. band/bor/bxor/shl/shr/ushr. Arrays fixed global, bounds checked. 50k steps/call.';
 let root=null,lastCount=null;function setRoot(p){root=fs.realpathSync(p);if(!fs.statSync(root).isDirectory())throw Error('Root must be directory')}
 function readSource(p){if(!root)fail('Project root not configured');if(typeof p!=='string'||path.isAbsolute(p)||!p.endsWith('.trash'))fail('Relative .trash file required');const f=fs.realpathSync(path.resolve(root,p)),rel=path.relative(root,f);if(!rel||rel==='..'||rel.startsWith('..'+path.sep)||path.isAbsolute(rel))fail('Outside project root');const st=fs.statSync(f);if(!st.isFile()||st.size>160000)fail('Invalid file');const s=fs.readFileSync(f,'utf8');if(s.length>40000)fail('Source too large');return s}
-const tool={name:'trash',description:'Compile/run Trash. '+RULES+' Send s=source OR i=prior ID OR p=relative .trash file under configured root; e=[[unique old,new]] edits a saved source; c=[[function,...args]] calls (default run). m=map (dependency map), get (g=targets + deps), context (q=search symbols, automatic deps), full|check|pack|wasm|stats. d=0..4 depth; b=context token limit, default 1200. stats=last local input count. Omit m for run.',inputSchema:{type:'object',properties:{s:{type:'string'},p:{type:'string'},q:{type:'string'},g:{type:'array',items:{type:'string'}},d:{type:'integer'},b:{type:'integer'},i:{type:'integer',minimum:1},e:{type:'array',items:{type:'array',items:{type:'string'}}},c:{type:'array',items:{type:'array',items:{}}},m:{enum:['check','pack','wasm','map','get','context','full','stats']}},additionalProperties:false}};
+const tool={name:'trash',description:'Compile/run Trash. '+RULES+' Send s=source OR i=prior ID OR p=relative .trash file under configured root; e=[[old,new] or [function,old,new]] edits a saved source; c=[[function,...args]] calls (default run). m=map (dependency map), get (g=targets + deps), context (q=search symbols, automatic deps), full|check|pack|wasm|stats. d=0..4 depth; b=context token limit, default 1200. stats=last local input count. Omit m for run.',inputSchema:{type:'object',properties:{s:{type:'string'},p:{type:'string'},q:{type:'string'},g:{type:'array',items:{type:'string'}},d:{type:'integer'},b:{type:'integer'},i:{type:'integer',minimum:1},e:{type:'array',items:{type:'array',items:{type:'string'}}},c:{type:'array',items:{type:'array',items:{}}},m:{enum:['check','pack','wasm','map','get','context','full','stats']}},additionalProperties:false}};
 const fail=s=>{throw Error(s)};
-const cache=new Map(), modules=new WeakMap();let next=1;
-function remember(s,r){let id;for(const [k,v] of cache)if(v.source===s){id=k;break}if(id===undefined){if(next>=Number.MAX_SAFE_INTEGER)fail('Session ID exhausted');id=next++}cache.delete(id);cache.set(id,{source:s,r});while(cache.size>32)cache.delete(cache.keys().next().value);return id}
+const cache=new Map(), modules=new WeakMap();
+const idFor=s=>parseInt(crypto.createHash('sha256').update(s).digest('hex').slice(0,13),16)+1;
+function remember(s,r){const id=idFor(s),prior=cache.get(id);if(prior&&prior.source!==s)fail('Source fingerprint collision');cache.delete(id);cache.set(id,{source:s,r});while(cache.size>32)cache.delete(cache.keys().next().value);return id}
 function value(v){if(v===undefined)return null;if(Object.is(v,-0))return '-0';if(!Number.isFinite(v))return String(v);return v}
 async function request(q){
  if(!q||typeof q!=='object'||Array.isArray(q)||Object.keys(q).some(k=>!['s','p','i','e','c','m','g','d','q','b'].includes(k)))fail('Invalid fields');
@@ -25,11 +26,13 @@ async function request(q){
  if(q.m&&q.c!==undefined)fail('Calls only with run');
  let old=Number.isSafeInteger(q.i)?cache.get(q.i):null;
  if(q.i!==undefined&&!old)fail('Unknown/expired ID');
- if(q.p!==undefined&&typeof q.p!=='string')fail('Invalid path');if(q.b!==undefined&&(!['get','context'].includes(q.m)||!Number.isSafeInteger(q.b)||q.b<32||q.b>100000))fail('b: valid context token budget 32..100000');if(q.g!==undefined&&q.m!=='get'||q.q!==undefined&&q.m!=='context'||q.d!==undefined&&!['get','context'].includes(q.m))fail('Unexpected selection argument');let s=old?old.source:q.p!==undefined?readSource(q.p):q.s;
+ if(q.p!==undefined&&typeof q.p!=='string')fail('Invalid path');if(q.b!==undefined&&(!['get','context'].includes(q.m)||!Number.isSafeInteger(q.b)||q.b<32||q.b>100000))fail('b: valid context token budget 32..100000');if(q.g!==undefined&&q.m!=='get'||q.q!==undefined&&q.m!=='context'||q.d!==undefined&&!['get','context'].includes(q.m))fail('Unexpected selection argument');let s=old?old.source:q.p!==undefined?readSource(q.p):q.s;if(!old){const prior=cache.get(idFor(s));if(prior&&prior.source!==s)fail('Source fingerprint collision');if(prior)old=prior}
  if(q.e!==undefined){
-  if(!old||!Array.isArray(q.e)||q.e.length<1||q.e.length>64)fail('Edits require prior ID; 1..64');
-  for(const pair of q.e){if(!Array.isArray(pair)||pair.length!==2||!pair.every(x=>typeof x==='string')||!pair[0])fail('Invalid edit');
-   const [from,to]=pair,first=s.indexOf(from);if(first<0||s.indexOf(from,first+1)>=0)fail('Edit must match exactly once');s=s.slice(0,first)+to+s.slice(first+from.length);if(s.length>40000)fail('Source too large')}
+  if(q.i===undefined||!old||!Array.isArray(q.e)||q.e.length<1||q.e.length>64)fail('Edits require prior ID; 1..64');
+  for(const pair of q.e){if(!Array.isArray(pair)||![2,3].includes(pair.length)||!pair.every(x=>typeof x==='string')||!pair[pair.length-2])fail('Invalid edit');
+   const [from,to]=pair.slice(-2);let base=0,section=s;
+   if(pair.length===3){const f=T.parse(s).functions.find(x=>x.name===pair[0]);if(!f)fail('Unknown edit function: '+pair[0]);const starts=[0];for(let i=0;i<s.length;i++)if(s[i]==='\n')starts.push(i+1);const at=([l,c])=>starts[l-1]+c-1;base=at(f.span.start);section=s.slice(base,at(f.span.end))}
+   const first=section.indexOf(from);if(first<0||section.indexOf(from,first+1)>=0)fail('Edit must match exactly once in selected scope');const pos=base+first;s=s.slice(0,pos)+to+s.slice(pos+from.length);if(s.length>40000)fail('Source too large')}
  }
  // Only pack needs byte-for-byte recompression verification. Normal execution compiles original source once.
  const r=q.m==='pack'?T.verifyPack(s):old&&s===old.source?old.r:T.compile(s,{skipCompact:true});
