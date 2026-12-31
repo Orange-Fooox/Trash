@@ -1,0 +1,142 @@
+TAP version 13
+# Subtest: API double | activation, open, save, settings and file isolation
+ok 1 - API double | activation, open, save, settings and file isolation
+  ---
+  duration_ms: 11.671292
+  type: 'test'
+  ...
+# Subtest: API double | debounce, repair in memory, no stale error on close
+ok 2 - API double | debounce, repair in memory, no stale error on close
+  ---
+  duration_ms: 351.816646
+  type: 'test'
+  ...
+# Subtest: API double | completion item, replacement range and snippet for each language
+ok 3 - API double | completion item, replacement range and snippet for each language
+  ---
+  duration_ms: 5.241089
+  type: 'test'
+  ...
+# Subtest: API double | replace whole identifier when completing in the middle
+ok 4 - API double | replace whole identifier when completing in the middle
+  ---
+  duration_ms: 1.252505
+  type: 'test'
+  ...
+# Subtest: manifest and verbatim local compiler
+ok 5 - manifest and verbatim local compiler
+  ---
+  duration_ms: 21.155655
+  type: 'test'
+  ...
+# Subtest: ru | compile, validate WASM, execute fixture
+ok 6 - ru | compile, validate WASM, execute fixture
+  ---
+  duration_ms: 14.222966
+  type: 'test'
+  ...
+# Subtest: ru | TextMate declaration, function, control, output and boundaries
+ok 7 - ru | TextMate declaration, function, control, output and boundaries
+  ---
+  duration_ms: 15.909387
+  type: 'test'
+  ...
+# Subtest: ru | completion keywords, snippets, symbols and scope
+ok 8 - ru | completion keywords, snippets, symbols and scope
+  ---
+  duration_ms: 1.978172
+  type: 'test'
+  ...
+# Subtest: ru | error location, Unicode, CRLF, repair
+ok 9 - ru | error location, Unicode, CRLF, repair
+  ---
+  duration_ms: 1.001704
+  type: 'test'
+  ...
+# Subtest: en | compile, validate WASM, execute fixture
+ok 10 - en | compile, validate WASM, execute fixture
+  ---
+  duration_ms: 3.956541
+  type: 'test'
+  ...
+# Subtest: en | TextMate declaration, function, control, output and boundaries
+ok 11 - en | TextMate declaration, function, control, output and boundaries
+  ---
+  duration_ms: 0.813837
+  type: 'test'
+  ...
+# Subtest: en | completion keywords, snippets, symbols and scope
+ok 12 - en | completion keywords, snippets, symbols and scope
+  ---
+  duration_ms: 0.383944
+  type: 'test'
+  ...
+# Subtest: en | error location, Unicode, CRLF, repair
+ok 13 - en | error location, Unicode, CRLF, repair
+  ---
+  duration_ms: 0.924346
+  type: 'test'
+  ...
+# Subtest: zh | compile, validate WASM, execute fixture
+ok 14 - zh | compile, validate WASM, execute fixture
+  ---
+  duration_ms: 5.585019
+  type: 'test'
+  ...
+# Subtest: zh | TextMate declaration, function, control, output and boundaries
+ok 15 - zh | TextMate declaration, function, control, output and boundaries
+  ---
+  duration_ms: 0.508046
+  type: 'test'
+  ...
+# Subtest: zh | completion keywords, snippets, symbols and scope
+ok 16 - zh | completion keywords, snippets, symbols and scope
+  ---
+  duration_ms: 0.263858
+  type: 'test'
+  ...
+# Subtest: zh | error location, Unicode, CRLF, repair
+ok 17 - zh | error location, Unicode, CRLF, repair
+  ---
+  duration_ms: 0.723778
+  type: 'test'
+  ...
+# Subtest: RU, EN, ZH produce identical WASM bytes
+ok 18 - RU, EN, ZH produce identical WASM bytes
+  ---
+  duration_ms: 2.67642
+  type: 'test'
+  ...
+# Subtest: all keyword completions agree with compiler lexer and TextMate
+ok 19 - all keyword completions agree with compiler lexer and TextMate
+  ---
+  duration_ms: 2.82038
+  type: 'test'
+  ...
+# Subtest: strings, escapes, comments, numeric types, intrinsics and compact syntax
+ok 20 - strings, escapes, comments, numeric types, intrinsics and compact syntax
+  ---
+  duration_ms: 2.087299
+  type: 'test'
+  ...
+# Subtest: ignore strings and comments, retain code after string
+ok 21 - ignore strings and comments, retain code after string
+  ---
+  duration_ms: 0.257422
+  type: 'test'
+  ...
+# Subtest: diagnostics use compiler limits and never run user code
+ok 22 - diagnostics use compiler limits and never run user code
+  ---
+  duration_ms: 1.07721
+  type: 'test'
+  ...
+1..22
+# tests 22
+# suites 0
+# pass 22
+# fail 0
+# cancelled 0
+# skipped 0
+# todo 0
+# duration_ms 483.01629

@@ -1,0 +1,32 @@
+{
+  "ru": {
+    "bytes": 362,
+    "valid": true,
+    "sha256": "09fa784900281249ba71d1d42623bde60fa84445d380d6b372a483e66c841047",
+    "compact": "@a[2];$twice(b){^b*2}@b=0;~3{b=b+1}&b<4{b=b+1}a[0]=twice(b);?a[0]==8{>a[0]}:{>0}",
+    "output": [
+      "8"
+    ],
+    "steps": 18
+  },
+  "en": {
+    "bytes": 362,
+    "valid": true,
+    "sha256": "09fa784900281249ba71d1d42623bde60fa84445d380d6b372a483e66c841047",
+    "compact": "@a[2];$twice(b){^b*2}@b=0;~3{b=b+1}&b<4{b=b+1}a[0]=twice(b);?a[0]==8{>a[0]}:{>0}",
+    "output": [
+      "8"
+    ],
+    "steps": 18
+  },
+  "zh": {
+    "bytes": 362,
+    "valid": true,
+    "sha256": "09fa784900281249ba71d1d42623bde60fa84445d380d6b372a483e66c841047",
+    "compact": "@a[2];$twice(b){^b*2}@b=0;~3{b=b+1}&b<4{b=b+1}a[0]=twice(b);?a[0]==8{>a[0]}:{>0}",
+    "output": [
+      "8"
+    ],
+    "steps": 18
+  }
+}

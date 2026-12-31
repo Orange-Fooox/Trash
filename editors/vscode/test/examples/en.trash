@@ -1,0 +1,7 @@
+array a[2]
+fn twice(n) { return n * 2 }
+let x = 0
+repeat 3 times { increase x by 1 }
+while x < 4 { set x = x + 1 }
+a[0] = twice(x)
+if a[0] equals 8 { print a[0] } else { print 0 }

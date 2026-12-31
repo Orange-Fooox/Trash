@@ -1,8 +1,8 @@
 {
   "name": "trash-language",
   "displayName": "Trash Language",
-  "description": "Syntax highlighting for Trash (.trash).",
-  "version": "0.1.0",
+  "description": "Trash (.trash) — подсветка, автодополнение и локальная диагностика для русского, английского и китайского синтаксиса.",
+  "version": "0.2.0",
   "publisher": "orange-fox-local",
   "engines": {
     "vscode": "^1.80.0"
@@ -30,6 +30,45 @@
         "scopeName": "source.trash",
         "path": "./syntaxes/trash.tmLanguage.json"
       }
-    ]
+    ],
+    "configuration": {
+      "title": "Trash",
+      "properties": {
+        "trash.diagnostics.enabled": {
+          "type": "boolean",
+          "default": true,
+          "scope": "resource",
+          "description": "Проверять код на устройстве при открытии, редактировании и сохранении."
+        }
+      }
+    }
+  },
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/Orange-Fooox/Trash.git",
+    "directory": "editors/vscode"
+  },
+  "license": "UNLICENSED",
+  "main": "./extension.js",
+  "activationEvents": [
+    "onLanguage:trash"
+  ],
+  "files": [
+    "extension.js",
+    "support.js",
+    "compiler.js",
+    "language-configuration.json",
+    "syntaxes/trash.tmLanguage.json"
+  ],
+  "scripts": {
+    "build": "node -e \"require('node:fs').copyFileSync('../../compiler.js','compiler.js')\"",
+    "vscode:prepublish": "npm run build",
+    "test": "npm run build && node --test test/*.test.cjs",
+    "package": "vsce package --no-dependencies --skip-license"
+  },
+  "devDependencies": {
+    "@vscode/vsce": "4.1.1",
+    "vscode-oniguruma": "2.0.1",
+    "vscode-textmate": "9.4.1"
   }
 }
