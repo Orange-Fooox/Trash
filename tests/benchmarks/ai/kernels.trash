@@ -1,0 +1,6 @@
+@a[4096];@b[4096];
+$clamp(x,lo,hi){?x<lo{^lo}?x>hi{^hi}^x}
+$gcd(x,y){@t=0;&y!=0{t=x%y;x=y;y=t}^x}
+$ramp(n,x,d){@s=0;~n{s+=x;x+=d}^s}
+$sum(n){^sum_i32(a,0,n)}
+$dot(n){^dot_i32(a,b,0,n)}

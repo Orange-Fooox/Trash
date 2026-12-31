@@ -6,14 +6,34 @@
 
 Trash — экспериментальный компилятор компактного синтаксиса в WebAssembly. Поддерживает ввод на русском, английском и китайском языках, функции, массивы, условия, циклы, целые i32 и явно типизированные дробные f64, диагностику ошибок. Не требует нейросети или платного API для компиляции.
 
+## Trash 0.6 RC1 для ИИ
+
+В этой ветке доступны поиск функций по русским, английским и китайским именам, точные координаты ошибок, повторная проверка по ID черновика и операции над векторами i32.
+
+```sh
+python3 -m pip install -r requirements-ai.txt
+node trash-ai.cjs --root .
+```
+
+Проверка через JSONL
+
+```json
+{"s":"$f(test){^tset}","m":"check"}
+{"i":1856660544795674,"e":[[1,11,"tset","test"]],"c":[["f",42]]}
+```
+
+Во второй строке используется поле `draft` из первой ошибки. Ответ содержит 42. Обе строки должны попасть в один процесс.
+
+[Протокол и ограничения](AI-SHELL.md) · [Замеры против Blood](tests/benchmarks/ai/README.md)
+
 ## Скачать
 
-- [Trash Studio](https://github.com/Orange-Fooox/Trash/raw/refs/heads/main/Trash-Studio.html) — редактор, компиляция, запуск и экспорт WASM.
-- [Исходники](https://github.com/Orange-Fooox/Trash/archive/refs/heads/main.zip)
+- [Trash Studio](https://github.com/Orange-Fooox/Trash/raw/refs/heads/trash-ai-0.6-candidate/Trash-Studio.html) — редактор, компиляция, запуск и экспорт WASM.
+- [Исходники](https://github.com/Orange-Fooox/Trash/archive/refs/heads/trash-ai-0.6-candidate.zip)
 
 ## Для разработчиков
 
 - [Краткий синтаксис](AI-COMPACT.txt) · [Правила для ИИ и MCP](AI-RULES.md)
 - Компилятор: `compiler.js`. JSONL: `node trash-cli.cjs`. MCP STDIO: `node trash-mcp.cjs`.
-- Текущая экспериментальная версия: **0.4.0**.
+- Версия AI Shell **0.6.0-rc.1**. Прежние CLI и MCP сохраняют версию протокола 0.4.0.
 - [Проверки и воспроизведение](tests/README.md).

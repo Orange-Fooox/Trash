@@ -23,6 +23,23 @@ node tests/chess-browser-test.cjs
 
 `browser-test.cjs` — исходный дополнительный сценарий Studio. Скриншоты и временный WASM сохраняются в `tests/results/`.
 
+## Компилятор и AI Shell 0.6 RC1
+
+```sh
+python3 -m pip install -r requirements-ai.txt
+node tests/ai-shell/syntax.cjs
+node tests/ai-shell/numeric.cjs
+node tests/ai-shell/array-proof-random.cjs
+node tests/ai-shell/repair.cjs
+node tests/ai-shell/graph-test.cjs
+node tests/ai-shell/scoped-patch.cjs
+node tests/ai-shell/restart-mcp.cjs
+node tests/ai-shell/bench.cjs
+node tests/ai-shell/chess-wire.cjs
+```
+
+[Сравнение Trash и Blood, исправления ошибок и повторные запросы](benchmarks/ai/README.md).
+
 ## Бенчмарки
 
 ```sh

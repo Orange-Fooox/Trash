@@ -1,8 +1,7 @@
-process.chdir(__dirname);
 const fs=require('fs'),assert=require('assert/strict'),T=require('../compiler'),cp=require('child_process');
-const dir='benchmarks/chess/compact-equivalent';const cells=T.parse(fs.readFileSync('../games/chess/chess.trash','utf8')).cells, size=cells*4;
+const dir=__dirname+'/benchmarks/chess/compact-equivalent';const cells=T.parse(fs.readFileSync(__dirname+'/../games/chess/chess.trash','utf8')).cells, size=cells*4;
 async function wasmEngine(kind){
- if(kind==='trash'){const x=await T.createRuntime(fs.readFileSync('../games/chess/chess.wasm'));return {c:(...a)=>x.call(...a).value,snap:()=>new Uint8Array(x.exports.memory.buffer).slice(0,size),restore:b=>new Uint8Array(x.exports.memory.buffer).set(b)}}
+ if(kind==='trash'){const x=await T.createRuntime(fs.readFileSync(__dirname+'/../games/chess/chess.wasm'));return {c:(...a)=>x.call(...a).value,snap:()=>new Uint8Array(x.exports.memory.buffer).slice(0,size),restore:b=>new Uint8Array(x.exports.memory.buffer).set(b)}}
  const {instance:i}=await WebAssembly.instantiate(fs.readFileSync(dir+'/'+kind+'.wasm'),{}),e=i.exports;e.__wasm_call_ctors?.();let ptr=kind==='rust'?e.alloc_mem():e.blood_alloc(size,16);assert(ptr>0,kind+' memory pointer');return {c:(name,...a)=>e[name](ptr,cells,...a),snap:()=>new Uint8Array(e.memory.buffer,ptr,size).slice(),restore:b=>new Uint8Array(e.memory.buffer,ptr,size).set(b)}
 }
 const sq=s=>'abcdefgh'.indexOf(s[0])+8*(+s[1]-1);
@@ -20,5 +19,6 @@ function run(engine,deep){
  c('reset');let seed=1701;for(let k=0;k<40;k++){let moves=mvs();if(!moves.length)break;seed=(Math.imul(seed,1664525)+1013904223)>>>0;let m=moves[seed%moves.length];results.push(...m,c('play',...m),c('status'));for(let i=0;i<64;i++)results.push(c('square',i))}
  return results
 }
-(async()=>{let data={},med={};for(const name of ['trash','rust','blood']){let engine=await wasmEngine(name),start=performance.now();let res=run(engine,true);data[name]=res;med[name]=performance.now()-start;console.log(name,'perft',res.slice(0,4),'full result count',res.length,'ms',med[name].toFixed(1))};assert.deepEqual(data.trash,data.rust);assert.deepEqual(data.trash,data.blood);assert.deepEqual(data.trash.slice(0,4),[0,20,400,8902]);
+module.exports={run};
+if(require.main===module)(async()=>{let data={},med={};for(const name of ['trash','rust','blood']){let engine=await wasmEngine(name),start=performance.now();let res=run(engine,true);data[name]=res;med[name]=performance.now()-start;console.log(name,'perft',res.slice(0,4),'full result count',res.length,'ms',med[name].toFixed(1))};assert.deepEqual(data.trash,data.rust);assert.deepEqual(data.trash,data.blood);assert.deepEqual(data.trash.slice(0,4),[0,20,400,8902]);
 fs.writeFileSync(dir+'/wasm-equivalence.json',JSON.stringify({passed:true,results:data.trash,timingsMs:med},null,2));console.log('3 WASM engines exact match')})().catch(e=>{console.error(e);process.exit(1)})
