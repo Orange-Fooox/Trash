@@ -2,7 +2,7 @@
 'use strict';
 const fs=require('node:fs'),path=require('node:path'),T=require('./compiler');
 const {profile}=require('./profile.cjs');
-const {Suite}=require('./regression.cjs');
+const {Suite,normalize,run}=require('./regression.cjs');
 const crypto=require('node:crypto');
 const digest=v=>crypto.createHash('sha256').update(v).digest('hex');
 function publish(file,data){
@@ -153,7 +153,44 @@ class Project{
   const [mod,fn]=target(qualified),item=this.#item(mod);
   return item.source.slice(...definition(item,fn))
  }
+ // A failed compilation, failed replay or persistence error never publishes
+ // the staging map. Unchanged modules and old runtime snapshots stay shared.
+ #stage(edits){
+  if(!Array.isArray(edits)||!edits.length||edits.length>64)fail('Expected 1..64 edits');
+  const next=new Project(),built=new Set();
+  next.#spec=this.#spec;next.#items=this.#items;
+  for(const {fn,from,to} of edits){
+   for(const name of next.#edit(fn,from,to).built)built.add(name)
+  }
+  return {next,report:next.#report([...built])}
+ }
+ #evaluate(edits,probe){
+  const {next,report}=this.#stage(edits);
+  const replay=this.#suite.replay(next);
+  if(!replay.ok)return {report:{applied:false,replay}};
+  if(probe!==undefined){
+   // Learn only from the old version. Never bless the candidate's output.
+   const test=normalize(probe);
+   let i=0;
+   const reference=run(this,test,({value,output})=>{
+    Object.assign(test.calls[i++],{expect:value,output})
+   });
+   if(!reference.ok)fail('Probe failed on baseline at '+reference.fn+' #'+reference.index);
+   const compared=this.#suite.check(next,test);
+   if(!compared.ok)return {report:{applied:false,replay,probe:compared}}
+  }else if(!replay.total)fail('Patch needs regression tests or a baseline probe');
+  return {next,report:{...report,replay,applied:true}}
+ }
+ patch(edits,probe){
+  const {next,report}=this.#evaluate(edits,probe);
+  if(next)this.#items=next.#items;
+  return report
+ }
  edit(qualified,from,to){
+  if(this.#suite.size)return this.patch([{fn:qualified,from,to}]);
+  return this.#edit(qualified,from,to)
+ }
+ #edit(qualified,from,to){
   const [mod,fn]=target(qualified),item=this.#item(mod),[begin,end]=definition(item,fn);
   if(typeof from!=='string'||!from||typeof to!=='string')fail('Expected nonempty search text and replacement');
   const scope=item.source.slice(begin,end),pos=scope.indexOf(from);
@@ -216,13 +253,14 @@ class Project{
  request(q){
   if(!record(q))fail('Expected a request object');
   switch(q.op){
+   case 'patch':return this.patch(q.edits,q.probe);
    case 'profile':return this.profile(q.test);
    case 'check':return this.check(q.test,q.save===true);
    case 'replay':return this.replay();
    case 'get':return {source:this.get(q.fn)};
    case 'edit':return this.edit(q.fn,q.from,q.to);
    case 'run':return this.runtime().call(q.fn,...(q.args??[]));
-   default:fail('Expected get, edit or run')
+   default:fail('Unknown project operation')
   }
  }
 }
