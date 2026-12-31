@@ -47,7 +47,8 @@ function compileModule(name,source,links,key){
   const functions=new Map(ast.functions.map(f=>[f.name,{
    params:f.localTypes.slice(0,f.params.length),result:f.retType,span:f.span
   }]));
-  return {key,source,links,functions,bytes,module:new WebAssembly.Module(bytes)}
+  const layout=JSON.stringify(ast.arrays.map(a=>[a.name,a.base,a.size]));
+  return {key,source,links,functions,bytes,module:new WebAssembly.Module(bytes),layout,cells:ast.cells}
  }catch(e){e.message=name+': '+e.message;throw e}
 }
 function sameExports(a,b){
@@ -210,10 +211,35 @@ class Project{
  }
  profile(test){return profile(this,(n,profiler)=>this.#runtime(n,profiler),test)}
  runtime(maxSteps=50000){return this.#runtime(maxSteps)}
- #runtime(maxSteps,profiler){
+ // Live sessions are explicit. Ordinary runtime() snapshots never change.
+ #session;
+ live(maxSteps=50000){
+  let current=this.#items, state={instances:new Map()};
+  let active=this.#runtime(maxSteps,null,state);
+  const fresh=()=>{if(this.#items!==current)fail('Stale live session, restart it')};
+  return {
+   call:(...args)=>{fresh();return active.call(...args)},
+   patch:(edits,probe)=>{
+    fresh();
+    const {next,report}=this.#evaluate(edits,probe);
+    if(!next)return report;
+    for(const [name,item] of current){
+     const updated=next.#item(name);
+     if(item.layout!==updated.layout||!sameExports(item.functions,updated.functions))
+      fail('Incompatible live layout or signatures: '+name)
+    }
+    const pending={instances:new Map(),previous:state.instances};
+    const replacement=next.#runtime(maxSteps,null,pending);
+    this.#items=current=next.#items;
+    state=pending;active=replacement;
+    return report
+   }
+  }
+ }
+ #runtime(maxSteps,profiler,state){
   if(!Number.isInteger(maxSteps)||maxSteps<1||maxSteps>50000)fail('Expected 1..50000 steps');
   if(!this.#spec)fail('Build a project first');
-  const items=this.#items,entry=this.#spec.entry,instances=new Map();
+  const items=this.#items,entry=this.#spec.entry,instances=state?.instances??new Map();
   const fuel=new WebAssembly.Global({value:'i32',mutable:true},0);
   let output=[],length=0;
   function push(value){
@@ -238,6 +264,15 @@ class Project{
    const ex=new WebAssembly.Instance(mod,{link:imports,trash}).exports;
    instances.set(name,ex);return ex
   }
+  // Copy only declared arrays. Static strings are owned by the new module.
+  if(state?.previous){
+   for(const [name,old] of state.previous){
+    const length=items.get(name).cells*4;
+    const ex=link(name);
+    new Uint8Array(ex.memory.buffer,0,length).set(new Uint8Array(old.memory.buffer,0,length))
+   }
+   delete state.previous
+  }
   return {call(qualified=entry,...args){
    const [module,fn]=target(qualified),sig=items.get(module)?.functions.get(fn);
    if(!sig)fail('Unknown export: '+qualified);
@@ -253,6 +288,9 @@ class Project{
  request(q){
   if(!record(q))fail('Expected a request object');
   switch(q.op){
+   case 'live':return (this.#session??=this.live()).call(q.fn,...(q.args??[]));
+   case 'reload':return (this.#session??=this.live()).patch(q.edits,q.probe);
+   case 'reset':this.#session=undefined;return {reset:true};
    case 'patch':return this.patch(q.edits,q.probe);
    case 'profile':return this.profile(q.test);
    case 'check':return this.check(q.test,q.save===true);
