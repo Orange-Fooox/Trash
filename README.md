@@ -28,6 +28,8 @@ node trash-ai.cjs --root .
 
 [Модули и инкрементальная сборка 100 000 строк](PROJECTS.md)
 
+[100 000 агентов и миллион блоков](tests/benchmarks/scale/simulation/README.md)
+
 [Навигация 16 384 агентов и смена маршрута](tests/benchmarks/navigation/README.md)
 
 ## Скачать

@@ -1,0 +1,6 @@
+Package {
+ name: "simulation"
+ version: "0.1.0"
+ entry: "simulation.w_insert"
+ ffi: Ffi { symbols: ["reset", "insert", "contacts", "integrate", "lattice", "sample", "terrain", "blocks"] }
+}

@@ -463,6 +463,32 @@ function generate(ast,genOptions={}){
    get(id);icon(len);emit(0x6a);set(id);
    return true
   }
+  // For a dynamic ~count{a[i]=constant_or_invariant;i++} prove the
+  // complete write interval at run time. Fall back to the original loop
+  // when a bounds or fuel failure could expose a partial write.
+  function dynamicFill(s){
+   if(s.x.k==='n'||s.b.length!==2||options.noFill||options.noSIMD||!simdAvailable||
+      options.noRangeProof||options.noArrayOpt||options.noLoopRange)return null;
+   const [out,step]=s.b;
+   if(out.k!=='astore'||out.i.k!=='v'||!leaf(out.x)||out.x.idx===out.i.idx||
+      step.k!=='set'||step.idx!==out.i.idx||step.x.k!=='bin'||step.x.op!=='+'||
+      step.x.a.k!=='v'||step.x.a.idx!==step.idx||step.x.b.k!=='n'||step.x.b.v!==1)return null;
+   return out
+  }
+  function emitFill(out,n){
+   const id=out.i.idx,ptr=temp+1;
+   emit(0x23,0);get(n);icon(3);emit(0x6c,0x6b,0x24,0);
+   get(id);icon(2);emit(0x74);set(ptr);
+   get(id);get(n);emit(0x6a);set(id);
+   for(const width of [4,1]){
+    get(n);icon(width);emit(0x4f,0x04,0x40,0x03,0x40);
+    get(ptr);e(out.x);
+    if(width===4)emit(0xfd,17,0xfd,11,2,...u(out.base));
+    else emit(0x36,2,...u(out.base));
+    get(ptr);icon(4*width);emit(0x6a);set(ptr);
+    get(n);icon(width);emit(0x6b,0x22,...u(n));icon(width);emit(0x4f,0x0d,0,0x0b,0x0b)
+   }
+  }
   function addr(x){
    if(!options.noArrayOpt&&x.i.k==='n'){const i=x.i.v;if(i<0||i>=x.size){trap();icon(0);return 0}icon(0);return x.base+i*4}
    if(!options.noArrayOpt&&inBounds(x.i,x.size)){e(x.i);icon(2);emit(0x74);return x.base}
@@ -737,13 +763,19 @@ function generate(ast,genOptions={}){
     // A bounded loop can keep an exact local fuel counter on the fast path.
     // Bounds traps flush it. When the full worst-case budget is unavailable,
     // the original slow path still applies partial effects one statement at a time.
-    const plan=streamPlan(s,seed);
+    const plan=streamPlan(s,seed),fill=dynamicFill(s);
     get(n);icon(0);emit(0x4a);get(n);emit(0x23,0);icon(loopCap+1);emit(0x6d,0x4c,0x71);
+    if(fill){
+     get(fill.i.idx);icon(fill.size);emit(0x4d,0x71);
+     get(n);icon(fill.size);get(fill.i.idx);emit(0x6b,0x4d,0x71)
+    }
     if(plan?.guard){
      get(plan.id);icon(plan.lo);emit(0x6b);icon(plan.hi-plan.lo);emit(0x4d,0x71)
     }
     emit(0x04,0x40);
-    if(!options.noRangeProof&&safeStraight(s.b,seed)){
+    if(fill){
+     emitFill(fill,n);emit(0x05)
+    }else if(!options.noRangeProof&&safeStraight(s.b,seed)){
      emit(0x23,0);get(n);icon(loopCap+1);emit(0x6c,0x6b,0x24,0);
      const effectBody=()=>{ranges.clear();for(const [k,v] of seed)ranges.set(k,v);for(const q of s.b){if(q.k==='let'||q.k==='set'){e(q.x);remember(q);set(q.idx)}else if(q.k==='astore'){const off=addr(q);e(q.x);emit(0x36,2,...u(off))}else{e(q.x);emit(0x1a)}}};
      if(vectorStore(s,plan,n)){
