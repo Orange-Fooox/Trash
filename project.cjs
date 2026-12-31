@@ -270,9 +270,12 @@ class Project{
  }
  tune({test,candidates,auto}){
   if(!this.replay().ok)fail('Fix failing tests before tuning');
+  // A faster unrelated trace must never authorize an unmeasured edit.
+  const measured=new Set(this.profile(test).functions.map(row=>row.fn));
   const options={candidates,auto,source:auto?this.get(auto):null};
   const {items,report}=require('./tune.cjs').tune(this.#items,test,this.#suite.list(),options,edits=>{
    const {next}=this.#stage(edits);
+   for(const edit of edits)if(!measured.has(edit.fn))fail('Function not exercised: '+edit.fn);
    this.#compatible(next);
    return next.#items
   });
