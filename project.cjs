@@ -1,6 +1,7 @@
 #!/usr/bin/env node
 'use strict';
 const fs=require('node:fs'),path=require('node:path'),T=require('./compiler');
+const {Suite}=require('./regression.cjs');
 const crypto=require('node:crypto');
 const digest=v=>crypto.createHash('sha256').update(v).digest('hex');
 function publish(file,data){
@@ -60,6 +61,10 @@ class Project{
  #items=new Map();
  #spec;
  #disk;
+ #suite;
+ constructor({cases}={}){this.#suite=new Suite(cases)}
+ check(test,remember=false){return this.#suite.check(this,test,remember)}
+ replay(){return this.#suite.replay(this)}
  // Only the export command reads the disk cache. A runtime always runs
  // code freshly compiled from the sources in its own Project.
  static emit(file,out){
@@ -202,6 +207,8 @@ class Project{
  request(q){
   if(!record(q))fail('Expected a request object');
   switch(q.op){
+   case 'check':return this.check(q.test,q.save===true);
+   case 'replay':return this.replay();
    case 'get':return {source:this.get(q.fn)};
    case 'edit':return this.edit(q.fn,q.from,q.to);
    case 'run':return this.runtime().call(q.fn,...(q.args??[]));
@@ -211,10 +218,13 @@ class Project{
 }
 module.exports={Project};
 if(require.main===module){
- const project=new Project(),file=process.argv[2];
+ const file=process.argv[2];
  const print=v=>console.log(JSON.stringify(v,(k,x)=>typeof x==='number'&&!Number.isFinite(x)?String(x):x));
  try{
   if(process.argv[3]==='--out'){print(Project.emit(file,process.argv[4]));return}
+  const flag=process.argv.indexOf('--cases',4);
+  if(flag>=0&&(process.argv[3]!=='--stdio'||!process.argv[flag+1]))fail('Expected --stdio --cases tests.json');
+  const project=new Project({cases:flag<0?undefined:process.argv[flag+1]});
   const report=project.load(file);
   if(process.argv[3]==='--stdio'){
    print(report);
