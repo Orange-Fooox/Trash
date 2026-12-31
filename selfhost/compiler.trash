@@ -1,0 +1,423 @@
+# Trash bootstrap compiler. i32 grammar, multilingual keywords, UTF-8 strings.
+# Source and output use i32 cells containing bytes. Only the host moves bytes.
+@src[40000];
+@out[1000000];
+@st[32];
+@tk[20001];
+@tb[20001];
+@tl[20001];
+@tv[20001];
+@skip[20001];
+@an[512];
+@ab[512];
+@az[512];
+@fnm[224];
+@fnp[224];
+@fna[224];
+@fnb[224];
+@fne[224];
+@ln[512];
+@buf[1000000];
+@db[40000];
+@ds[20000];
+@dl[20000];
+
+$bad(ec){
+ ?st[4]==0{st[4]=ec;st[14]=tb[st[3]]}
+ st[3]=st[2]-1;^0
+}
+$letter(ch){^ch>=65&&ch<=90||ch>=97&&ch<=122||ch==95||ch>=128}
+$digit(ch){^ch>=48&&ch<=57}
+$add(k,b,l,v){
+ @n=st[2];?n>=20000{^bad(1)}
+ tk[n]=k;tb[n]=b;tl[n]=l;tv[n]=v;skip[n]=0;st[2]=n+1;^1
+}
+$keyword(b,n){
+ ?n==2{
+  ?src[b+0]==105&&src[b+1]==102{^63}
+  ?src[b+0]==98&&src[b+1]==121{^214}
+  ?src[b+0]==102&&src[b+1]==110{^36}
+ }
+ ?n==3{
+  ?src[b+0]==108&&src[b+1]==101&&src[b+2]==116{^64}
+  ?src[b+0]==115&&src[b+1]==101&&src[b+2]==116{^207}
+  ?src[b+0]==228&&src[b+1]==187&&src[b+2]==164{^64}
+  ?src[b+0]==230&&src[b+1]==172&&src[b+2]==161{^216}
+  ?src[b+0]==229&&src[b+1]==189&&src[b+2]==147{^38}
+ }
+ ?n==4{
+  ?src[b+0]==101&&src[b+1]==108&&src[b+2]==115&&src[b+3]==101{^58}
+  ?src[b+0]==119&&src[b+1]==105&&src[b+2]==116&&src[b+3]==104{^210}
+  ?src[b+0]==209&&src[b+1]==129&&src[b+2]==208&&src[b+3]==190{^210}
+  ?src[b+0]==208&&src[b+1]==189&&src[b+2]==208&&src[b+3]==176{^214}
+  ?src[b+0]==115&&src[b+1]==104&&src[b+2]==111&&src[b+3]==119{^62}
+ }
+ ?n==5{
+  ?src[b+0]==112&&src[b+1]==114&&src[b+2]==105&&src[b+3]==110&&src[b+4]==116{^62}
+  ?src[b+0]==118&&src[b+1]==97&&src[b+2]==108&&src[b+3]==117&&src[b+4]==101{^211}
+  ?src[b+0]==116&&src[b+1]==105&&src[b+2]==109&&src[b+3]==101&&src[b+4]==115{^216}
+  ?src[b+0]==97&&src[b+1]==114&&src[b+2]==114&&src[b+3]==97&&src[b+4]==121{^218}
+  ?src[b+0]==119&&src[b+1]==104&&src[b+2]==105&&src[b+3]==108&&src[b+4]==101{^38}
+ }
+ ?n==6{
+  ?src[b+0]==114&&src[b+1]==101&&src[b+2]==112&&src[b+3]==101&&src[b+4]==97&&src[b+5]==116{^126}
+  ?src[b+0]==229&&src[b+1]==143&&src[b+2]==152&&src[b+3]==233&&src[b+4]==135&&src[b+5]==143{^64}
+  ?src[b+0]==232&&src[b+1]==190&&src[b+2]==147&&src[b+3]==229&&src[b+4]==135&&src[b+5]==186{^62}
+  ?src[b+0]==230&&src[b+1]==137&&src[b+2]==147&&src[b+3]==229&&src[b+4]==141&&src[b+5]==176{^62}
+  ?src[b+0]==233&&src[b+1]==135&&src[b+2]==141&&src[b+3]==229&&src[b+4]==164&&src[b+5]==141{^126}
+  ?src[b+0]==229&&src[b+1]==166&&src[b+2]==130&&src[b+3]==230&&src[b+4]==158&&src[b+5]==156{^63}
+  ?src[b+0]==229&&src[b+1]==144&&src[b+2]==166&&src[b+3]==229&&src[b+4]==136&&src[b+5]==153{^58}
+  ?src[b+0]==232&&src[b+1]==174&&src[b+2]==190&&src[b+3]==231&&src[b+4]==189&&src[b+5]==174{^207}
+  ?src[b+0]==99&&src[b+1]==114&&src[b+2]==101&&src[b+3]==97&&src[b+4]==116&&src[b+5]==101{^208}
+  ?src[b+0]==229&&src[b+1]==128&&src[b+2]==188&&src[b+3]==228&&src[b+4]==184&&src[b+5]==186{^211}
+  ?src[b+0]==229&&src[b+1]==162&&src[b+2]==158&&src[b+3]==229&&src[b+4]==138&&src[b+5]==160{^213}
+  ?src[b+0]==230&&src[b+1]==152&&src[b+2]==190&&src[b+3]==231&&src[b+4]==164&&src[b+5]==186{^62}
+  ?src[b+0]==209&&src[b+1]==128&&src[b+2]==208&&src[b+3]==176&&src[b+4]==208&&src[b+5]==183{^216}
+  ?src[b+0]==101&&src[b+1]==113&&src[b+2]==117&&src[b+3]==97&&src[b+4]==108&&src[b+5]==115{^201}
+  ?src[b+0]==231&&src[b+1]==173&&src[b+2]==137&&src[b+3]==228&&src[b+4]==186&&src[b+5]==142{^201}
+  ?src[b+0]==229&&src[b+1]==135&&src[b+2]==189&&src[b+3]==230&&src[b+4]==149&&src[b+5]==176{^36}
+  ?src[b+0]==230&&src[b+1]==149&&src[b+2]==176&&src[b+3]==231&&src[b+4]==187&&src[b+5]==132{^218}
+  ?src[b+0]==114&&src[b+1]==101&&src[b+2]==116&&src[b+3]==117&&src[b+4]==114&&src[b+5]==110{^94}
+  ?src[b+0]==232&&src[b+1]==191&&src[b+2]==148&&src[b+3]==229&&src[b+4]==155&&src[b+5]==158{^94}
+ }
+ ?n==7{
+  ?src[b+0]==100&&src[b+1]==105&&src[b+2]==115&&src[b+3]==112&&src[b+4]==108&&src[b+5]==97&&src[b+6]==121{^62}
+ }
+ ?n==8{
+  ?src[b+0]==208&&src[b+1]==181&&src[b+2]==209&&src[b+3]==129&&src[b+4]==208&&src[b+5]==187&&src[b+6]==208&&src[b+7]==184{^63}
+  ?src[b+0]==118&&src[b+1]==97&&src[b+2]==114&&src[b+3]==105&&src[b+4]==97&&src[b+5]==98&&src[b+6]==108&&src[b+7]==101{^209}
+  ?src[b+0]==105&&src[b+1]==110&&src[b+2]==99&&src[b+3]==114&&src[b+4]==101&&src[b+5]==97&&src[b+6]==115&&src[b+7]==101{^212}
+  ?src[b+0]==208&&src[b+1]==191&&src[b+2]==208&&src[b+3]==190&&src[b+4]==208&&src[b+5]==186&&src[b+6]==208&&src[b+7]==176{^38}
+ }
+ ?n==10{
+  ?src[b+0]==208&&src[b+1]==191&&src[b+2]==209&&src[b+3]==131&&src[b+4]==209&&src[b+5]==129&&src[b+6]==209&&src[b+7]==130&&src[b+8]==209&&src[b+9]==140{^64}
+  ?src[b+0]==208&&src[b+1]==178&&src[b+2]==209&&src[b+3]==139&&src[b+4]==208&&src[b+5]==178&&src[b+6]==208&&src[b+7]==190&&src[b+8]==208&&src[b+9]==180{^62}
+  ?src[b+0]==208&&src[b+1]==184&&src[b+2]==208&&src[b+3]==189&&src[b+4]==208&&src[b+5]==176&&src[b+6]==209&&src[b+7]==135&&src[b+8]==208&&src[b+9]==181{^58}
+  ?src[b+0]==209&&src[b+1]==128&&src[b+2]==208&&src[b+3]==176&&src[b+4]==208&&src[b+5]==178&&src[b+6]==208&&src[b+7]==189&&src[b+8]==208&&src[b+9]==190{^201}
+  ?src[b+0]==208&&src[b+1]==178&&src[b+2]==208&&src[b+3]==181&&src[b+4]==209&&src[b+5]==128&&src[b+6]==208&&src[b+7]==189&&src[b+8]==208&&src[b+9]==184{^94}
+ }
+ ?n==12{
+  ?src[b+0]==208&&src[b+1]==191&&src[b+2]==208&&src[b+3]==181&&src[b+4]==209&&src[b+5]==135&&src[b+6]==208&&src[b+7]==176&&src[b+8]==209&&src[b+9]==130&&src[b+10]==209&&src[b+11]==140{^62}
+  ?src[b+0]==209&&src[b+1]==129&&src[b+2]==208&&src[b+3]==190&&src[b+4]==208&&src[b+5]==183&&src[b+6]==208&&src[b+7]==180&&src[b+8]==208&&src[b+9]==176&&src[b+10]==208&&src[b+11]==185{^208}
+  ?src[b+0]==229&&src[b+1]==136&&src[b+2]==155&&src[b+3]==229&&src[b+4]==187&&src[b+5]==186&&src[b+6]==229&&src[b+7]==143&&src[b+8]==152&&src[b+9]==233&&src[b+10]==135&&src[b+11]==143{^215}
+  ?src[b+0]==208&&src[b+1]==178&&src[b+2]==209&&src[b+3]==139&&src[b+4]==208&&src[b+5]==178&&src[b+6]==208&&src[b+7]==181&&src[b+8]==208&&src[b+9]==180&&src[b+10]==208&&src[b+11]==184{^62}
+  ?src[b+0]==208&&src[b+1]==188&&src[b+2]==208&&src[b+3]==176&&src[b+4]==209&&src[b+5]==129&&src[b+6]==209&&src[b+7]==129&&src[b+8]==208&&src[b+9]==184&&src[b+10]==208&&src[b+11]==178{^218}
+ }
+ ?n==14{
+  ?src[b+0]==208&&src[b+1]==191&&src[b+2]==208&&src[b+3]==190&&src[b+4]==208&&src[b+5]==178&&src[b+6]==209&&src[b+7]==130&&src[b+8]==208&&src[b+9]==190&&src[b+10]==209&&src[b+11]==128&&src[b+12]==208&&src[b+13]==184{^126}
+  ?src[b+0]==209&&src[b+1]==131&&src[b+2]==208&&src[b+3]==178&&src[b+4]==208&&src[b+5]==181&&src[b+6]==208&&src[b+7]==187&&src[b+8]==208&&src[b+9]==184&&src[b+10]==209&&src[b+11]==135&&src[b+12]==209&&src[b+13]==140{^212}
+  ?src[b+0]==209&&src[b+1]==132&&src[b+2]==209&&src[b+3]==131&&src[b+4]==208&&src[b+5]==189&&src[b+6]==208&&src[b+7]==186&&src[b+8]==209&&src[b+9]==134&&src[b+10]==208&&src[b+11]==184&&src[b+12]==209&&src[b+13]==143{^36}
+ }
+ ?n==16{
+  ?src[b+0]==209&&src[b+1]==131&&src[b+2]==209&&src[b+3]==129&&src[b+4]==209&&src[b+5]==130&&src[b+6]==208&&src[b+7]==176&&src[b+8]==208&&src[b+9]==189&&src[b+10]==208&&src[b+11]==190&&src[b+12]==208&&src[b+13]==178&&src[b+14]==208&&src[b+15]==184{^207}
+ }
+ ?n==18{
+  ?src[b+0]==208&&src[b+1]==183&&src[b+2]==208&&src[b+3]==189&&src[b+4]==208&&src[b+5]==176&&src[b+6]==209&&src[b+7]==135&&src[b+8]==208&&src[b+9]==181&&src[b+10]==208&&src[b+11]==189&&src[b+12]==208&&src[b+13]==184&&src[b+14]==208&&src[b+15]==181&&src[b+16]==208&&src[b+17]==188{^211}
+ }
+ ?n==20{
+  ?src[b+0]==208&&src[b+1]==191&&src[b+2]==208&&src[b+3]==181&&src[b+4]==209&&src[b+5]==128&&src[b+6]==208&&src[b+7]==181&&src[b+8]==208&&src[b+9]==188&&src[b+10]==208&&src[b+11]==181&&src[b+12]==208&&src[b+13]==189&&src[b+14]==208&&src[b+15]==189&&src[b+16]==208&&src[b+17]==176&&src[b+18]==209&&src[b+19]==143{^64}
+  ?src[b+0]==208&&src[b+1]==191&&src[b+2]==208&&src[b+3]==181&&src[b+4]==209&&src[b+5]==128&&src[b+6]==208&&src[b+7]==181&&src[b+8]==208&&src[b+9]==188&&src[b+10]==208&&src[b+11]==181&&src[b+12]==208&&src[b+13]==189&&src[b+14]==208&&src[b+15]==189&&src[b+16]==209&&src[b+17]==131&&src[b+18]==209&&src[b+19]==142{^209}
+ }
+ ^100
+}
+$scanstr(start,n){
+ @i=start+1;@ch=0;
+ &i<n&&src[i]!=34&&st[4]==0{
+  ch=src[i];?ch<32{bad(31);^n}
+  ?ch==92{i=i+1;?i>=n||src[i]<32{bad(31);^n}}
+  i=i+1
+ }
+ ?i>=n{bad(31);^n}
+ add(102,start+1,i-start-1,0);st[22]=st[22]+i-start-1;^i+1
+}
+$lex(n){
+ @i=0;@ch=0;@beg=0;@v=0;@nx=0;@k=0;
+ &i<n&&st[4]==0{
+  ch=src[i];nx=0;?i+1<n{nx=src[i+1]}
+  ?ch==10{add(59,i,1,0);i=i+1}
+  :{?ch==32||ch==9||ch==13{i=i+1}
+  :{?ch==35||ch==47&&nx==47{&i<n&&src[i]!=10{i=i+1}}
+   :{?ch==34{i=scanstr(i,n)}:{?digit(ch){
+    beg=i;v=0;
+    &i<n&&digit(src[i]){
+     ?v>214748364||v==214748364&&src[i]>55{^bad(2)}
+     v=v*10+src[i]-48;i=i+1
+    }
+    add(101,beg,i-beg,v)
+   }:{?letter(ch){
+    beg=i;i=i+1;
+    &i<n&&(letter(src[i])||digit(src[i])){i=i+1}
+    add(keyword(beg,i-beg),beg,i-beg,0)
+   }:{
+    k=ch;
+    ?ch==61&&nx==61{k=201}
+    ?ch==33&&nx==61{k=202}
+    ?ch==60&&nx==61{k=203}
+    ?ch==62&&nx==61{k=204}
+    ?ch==38&&nx==38{k=205}
+    ?ch==124&&nx==124{k=206}
+    ?ch==43&&nx==61{k=219}
+    ?ch==45&&nx==61{k=220}
+    ?ch==42&&nx==61{k=221}
+    ?ch==47&&nx==61{k=222}
+    ?ch==37&&nx==61{k=223}
+    ?ch==43&&nx==43{k=224}
+    ?k>=201{add(k,i,2,0);i=i+2}
+    :{?ch==64||ch==36||ch==62||ch==60||ch==126||ch==63||ch==58||ch==61||ch==59||ch==123||ch==125||ch==40||ch==41||ch==43||ch==45||ch==42||ch==47||ch==37||ch==91||ch==93||ch==44||ch==94||ch==38||ch==33{add(ch,i,1,0);i=i+1}
+     :{^bad(3)}
+    }
+   }}}
+  }}}
+ }
+ add(0,n,0,0);^st[4]==0
+}
+$same(a,b){
+ @i=0;?a<0||b<0{^0}
+ ?tl[a]!=tl[b]{^0}
+ &i<tl[a]{?src[tb[a]+i]!=src[tb[b]+i]{^0}i=i+1}
+ ^1
+}
+$findarr(t){@i=0;&i<st[7]{?same(t,an[i]){^i}i=i+1}^0-1}
+$findfn(t){@i=0;&i<st[9]{?same(t,fnm[i])||same(t,fna[i]){^i}i=i+1}^0-1}
+$findloc(t){@i=0;&i<st[10]{?same(t,ln[i]){^i}i=i+1}^0-1}
+$match(t,n,a,b,c,d){
+ @i=tb[t];?tl[t]!=n{^0}
+ ?src[i]!=a||src[i+1]!=b||src[i+2]!=c{^0}
+ ?n==4{^src[i+3]==d}^1
+}
+$intr(t){
+ ?match(t,4,98,97,110,100){^113}
+ ?match(t,3,98,111,114,0){^114}
+ ?match(t,4,98,120,111,114){^115}
+ ?match(t,3,115,104,108,0){^116}
+ ?match(t,3,115,104,114,0){^117}
+ ?match(t,4,117,115,104,114){^118}
+ ^0
+}
+$scan(){
+ @i=0;@j=0;@a=0;@t=0;@cnt=0;@dep=0;@v=0;@alias=0;
+ &i<st[2]-1&&st[4]==0{
+  ?(tk[i]==64||tk[i]==218)&&tk[i+1]==100&&tk[i+2]==91&&dep==0{
+   t=i+1;?tk[i+3]!=101||tk[i+4]!=93||tk[i+5]!=59&&tk[i+5]!=0{^bad(4)}
+   v=tv[i+3];a=st[7];
+   ?v<1||v>5000000-st[8]||a>=512||findarr(t)>=0||findfn(t)>=0||intr(t)>0{^bad(5)}
+   an[a]=t;ab[a]=st[8]*4;az[a]=v;st[8]=st[8]+v;st[7]=a+1;
+   skip[i]=i+5;i=i+5
+  }:{?tk[i]==36&&dep==0{
+   t=i+1;?tk[t]!=100||intr(t)>0||findfn(t)>=0||findarr(t)>=0{^bad(6)}
+   a=st[9];?a>=224{^bad(7)}
+   j=t+1;alias=0-1;?tk[j]==58{alias=j+1;?tk[alias]!=100||same(t,alias)||intr(alias)>0||findfn(alias)>=0||findarr(alias)>=0{^bad(6)}j=j+2}
+   ?tk[j]!=40{^bad(6)}j=j+1;fnb[a]=j;cnt=0;
+   ?tk[j]!=41{
+    &tk[j]==100{cnt=cnt+1;j=j+1;?tk[j]==44{j=j+1}:{?tk[j]!=41{^bad(8)}}}
+   }
+   ?tk[j]!=41||tk[j+1]!=123||cnt>16{^bad(9)}
+   fnm[a]=t;fna[a]=alias;fnp[a]=cnt;j=j+2;dep=1;
+   &j<st[2]-1&&dep>0{?tk[j]==123{dep=dep+1}?tk[j]==125{dep=dep-1}j=j+1}
+   ?dep!=0{^bad(10)}
+   fne[a]=j;st[9]=a+1;skip[i]=j;i=j
+  }:{
+   ?tk[i]==123{dep=dep+1}
+   ?tk[i]==125{dep=dep-1;?dep<0{^bad(11)}}
+   i=i+1
+  }}
+ }
+ ?dep!=0{^bad(12)}
+ ^st[4]==0
+}
+$put(x){@p=st[5];?p>=1000000{^bad(13)}buf[p]=band(x,255);st[5]=p+1;^0}
+$ou(x){@p=st[6];?p>=1000000{^bad(14)}out[p]=band(x,255);st[6]=p+1;^0}
+$u(n){@v=n;@b=0;@done=0;&!done{b=band(v,127);v=ushr(v,7);?v==0{done=1}:{b=bor(b,128)}put(b)}^0}
+$ouleb(n){@v=n;@b=0;@done=0;&!done{b=band(v,127);v=ushr(v,7);?v==0{done=1}:{b=bor(b,128)}ou(b)}^0}
+$sleb(n){@v=n;@b=0;@done=0;&!done{b=band(v,127);v=shr(v,7);?v==0&&band(b,64)==0||v==0-1&&band(b,64)!=0{done=1}:{b=bor(b,128)}put(b)}^0}
+$patch(p,n){@i=0;@v=n;&i<4{buf[p+i]=bor(band(v,127),128);v=ushr(v,7);i=i+1}buf[p+4]=band(v,127);^0}
+$u5(){put(128);put(128);put(128);put(128);put(0);^0}
+$sec(id){@i=0;ou(id);ouleb(st[5]);&i<st[5]{ou(buf[i]);i=i+1}st[5]=0;^0}
+$ic(n){put(65);sleb(n);^0}
+$lg(n){put(32);u(n);^0}
+$ls(n){put(33);u(n);^0}
+$lt(n){put(34);u(n);^0}
+$tick(){put(35);put(0);ic(1);put(107);put(36);put(0);put(35);put(0);ic(0);put(72);put(4);put(64);put(0);put(11);^0}
+$peek(){^tk[st[3]]}
+$take(){@p=st[3];?p<st[2]-1{st[3]=p+1}^p}
+$maybe(k){?peek()==k{take();^1}^0}
+$need(k){?peek()!=k{^bad(15)}^take()}
+$seps(){&peek()==59{take()}^0}
+$term(){?peek()==59{seps();^1}?peek()==125||peek()==0{^1}^bad(16)}
+$decl(t){@n=st[10];?n>=512||t>=0&&findloc(t)>=0{^bad(17)}ln[n]=t;st[10]=n+1;^n}
+$prec(k){
+ ?k==206{^1}?k==205{^2}?k==201||k==202{^3}
+ ?k==60||k==62||k==203||k==204{^4}
+ ?k==43||k==45{^5}?k==42||k==47||k==37{^6}^0
+}
+$opcode(k){
+ ?k==201{^70}?k==202{^71}?k==60{^72}?k==62{^74}?k==203{^76}?k==204{^78}
+ ?k==43{^106}?k==45{^107}?k==42{^108}?k==47{^109}?k==37{^111}^0
+}
+$addr(t){
+ @a=findarr(t);?a<0{^bad(18)}
+ need(91);expr(1);need(93);
+ lt(st[11]);ic(az[a]);put(79);put(4);put(64);put(0);put(11);
+ lg(st[11]);ic(4);put(108);^ab[a]
+}
+$args(t){
+ @i=0;@ix=findfn(t);@op=intr(t);
+ need(40);?peek()!=41{expr(1);i=1;&maybe(44)&&st[4]==0{expr(1);i=i+1}}
+ need(41);
+ ?op>0{?i!=2{^bad(19)}put(op);^1}
+ ?ix<0{^bad(20)}
+ ?i!=fnp[ix]{^bad(21)}put(16);u(ix+3);^1
+}
+$expr(min){
+ @t=0;@k=0;@p=0;@a=0;@op=0;
+ st[17]=st[17]+1;?st[17]>64{^bad(22)}
+ t=take();k=tk[t];
+ ?k==101{ic(tv[t])}
+ :{?k==100{
+  ?peek()==40{args(t)}
+  :{?peek()==91{a=addr(t);put(40);put(2);u(a)}
+   :{a=findloc(t);?a<0{^bad(23)}lg(a)}
+  }
+ }:{?k==40{expr(1);need(41)}
+ :{?k==45{ic(0);expr(7);put(107)}
+ :{?k==33{expr(7);put(69)}
+ :{^bad(24)}}}}}
+ p=prec(peek());
+ &p>=min&&p>0&&st[4]==0{
+  op=tk[take()];
+  ?op==205{put(4);put(127);expr(p+1);put(69);put(69);put(5);ic(0);put(11)}
+  :{?op==206{put(4);put(127);ic(1);put(5);expr(p+1);put(69);put(69);put(11)}
+   :{expr(p+1);put(opcode(op))}
+  }
+  p=prec(peek())
+ }
+ st[17]=st[17]-1;^1
+}
+$block(){
+ @ret=0;need(123);st[18]=st[18]+1;?st[18]>40{^bad(25)}
+ seps();&peek()!=125&&peek()!=0&&st[4]==0{ret=stmt();seps()}
+ need(125);st[18]=st[18]-1;^ret
+}
+$dbput(b){@i=st[19];?i>=40000{^bad(32)}db[i]=b;st[19]=i+1;^0}
+$utf8(v){
+ ?v<128{dbput(v);^0}
+ ?v<2048{dbput(192+ushr(v,6));dbput(128+band(v,63));^0}
+ ?v<65536{dbput(224+ushr(v,12));dbput(128+band(ushr(v,6),63));dbput(128+band(v,63));^0}
+ dbput(240+ushr(v,18));dbput(128+band(ushr(v,12),63));dbput(128+band(ushr(v,6),63));dbput(128+band(v,63));^0
+}
+$ht(ch){?ch>=48&&ch<=57{^ch-48}?ch>=65&&ch<=70{^ch-55}?ch>=97&&ch<=102{^ch-87}^0-1}
+$hx(i,end){
+ @j=0;@v=0;@b=0;?i+4>end{^0-1}
+ &j<4{b=ht(src[i+j]);?b<0{^0-1}v=v*16+b;j=j+1}
+ ^v
+}
+$textdata(t){
+ @i=tb[t];@end=i+tl[t];@ch=0;@v=0;@lo=0;@start=st[19];@si=st[20];
+ ?si>=20000{^bad(33)}
+ &i<end&&st[4]==0{
+  ch=src[i];i=i+1;
+  ?ch==92{
+   ?i>=end{^bad(34)}ch=src[i];i=i+1;
+   ?ch==34||ch==92||ch==47{dbput(ch)}
+   :{?ch==110{dbput(10)}
+   :{?ch==114{dbput(13)}
+   :{?ch==116{dbput(9)}
+   :{?ch==98{dbput(8)}
+   :{?ch==102{dbput(12)}
+   :{?ch==117{
+    v=hx(i,end);?v<0{^bad(34)}i=i+4;
+    ?v>=55296&&v<=56319{
+     lo=0-1;?i+6<=end&&src[i]==92&&src[i+1]==117{lo=hx(i+2,end)}
+     ?lo>=56320&&lo<=57343{v=65536+(v-55296)*1024+lo-56320;i=i+6}:{v=65533}
+    }:{?v>=56320&&v<=57343{v=65533}}
+    utf8(v)
+   }:{^bad(34)}}}}}}}
+  }:{dbput(ch)}
+ }
+ ds[si]=start;dl[si]=st[19]-start;st[20]=si+1;
+ ic(st[8]*4+start);ic(dl[si]);put(16);u(1);^0
+}
+$stmt(){
+ @t=0;@k=peek();@a=0;@b=0;@c=0;@v=0;
+ tick();
+ ?k==64||k==208||k==215{?st[12]<0&&st[18]>0||st[12]>=0&&st[18]>1{^bad(35)}take();?k==208{need(209)}t=need(100);?k==208{need(210);need(211)}:{?k==215{need(211)}:{need(61)}}expr(1);a=decl(t);ls(a);term();^0}
+ ?k==94{take();?st[12]<0{^bad(26)}expr(1);put(15);term();^1}
+ ?k==62{take();?peek()==102{textdata(take())}:{expr(1);put(16);u(0)}term();^0}
+ ?k==63{take();expr(1);put(4);put(64);a=block();seps();b=0;?maybe(58){put(5);b=block();seps()}put(11);^a&&b}
+ ?k==38{take();put(2);put(64);put(3);put(64);tick();expr(1);put(69);put(13);u(1);block();put(12);u(0);put(11);put(11);seps();^0}
+ ?k==126{take();expr(1);maybe(216);a=decl(0-1);ls(a);put(2);put(64);put(3);put(64);
+  lg(a);ic(0);put(76);put(13);u(1);tick();block();lg(a);ic(1);put(107);ls(a);put(12);u(0);put(11);put(11);seps();^0}
+ ?k==212||k==213{take();t=need(100);a=findloc(t);?a<0{^bad(27)}?k==212{need(214)}lg(a);expr(1);put(106);ls(a);term();^0}
+ ?k==100||k==207{
+  ?k==207{take()}t=need(100);
+  ?peek()==40{args(t);put(26);term();^0}
+  ?peek()==91{a=addr(t);need(61);expr(1);put(54);put(2);u(a);term();^0}
+  a=findloc(t);?a<0{^bad(27)}
+  b=peek();?b==224||b==45&&tk[st[3]+1]==45&&tb[st[3]+1]==tb[st[3]]+1{take();lg(a);ic(1);?b==224{put(106)}:{take();put(107)}}
+  :{?b>=219&&b<=223{take();lg(a);expr(1);?b==219{put(106)}?b==220{put(107)}?b==221{put(108)}?b==222{put(109)}?b==223{put(111)}}:{need(61);expr(1)}}
+  ls(a);term();^0
+ }
+ ^bad(28)
+}
+$nm(t){@i=0;u(tl[t]);&i<tl[t]{put(src[tb[t]+i]);i=i+1}^0}
+$trashname(){u(5);put(116);put(114);put(97);put(115);put(104);^0}
+$types(){
+ @i=0;@j=0;u(st[9]+3);
+ put(96);u(1);put(127);u(0);
+ put(96);u(2);put(127);put(127);u(0);
+ put(96);u(0);u(0);
+ &i<st[9]{put(96);u(fnp[i]);j=0;&j<fnp[i]{put(127);j=j+1}u(1);put(127);i=i+1}
+ sec(1);^0
+}
+$imports(){
+ u(2);trashname();u(6);put(110);put(117);put(109);put(98);put(101);put(114);put(0);u(0);
+ trashname();u(4);put(116);put(101);put(120);put(116);put(0);u(1);sec(2);^0
+}
+$funcsec(){@i=0;u(st[9]+1);u(2);&i<st[9]{u(i+3);i=i+1}sec(3);^0}
+$memorysec(){@p=(st[8]*4+st[22]+65535)/65536;?p<1{p=1}u(1);put(1);u(p);u(p);sec(5);^0}
+$globsec(){u(1);put(127);put(1);ic(0);put(11);sec(6);^0}
+$expsec(){
+ @i=0;
+ u(st[9]+3);
+ u(3);put(114);put(117);put(110);put(0);u(2);
+ u(6);put(109);put(101);put(109);put(111);put(114);put(121);put(2);u(0);
+ u(6);put(95);put(95);put(102);put(117);put(101);put(108);put(3);u(0);
+ &i<st[9]{nm(fnm[i]);put(0);u(i+3);i=i+1}
+ sec(7);^0
+}
+$funbody(idx){
+ @beg=st[5];@lc=0;@pc=0;@ret=0;
+ st[10]=0;st[12]=idx;st[17]=0;st[18]=0;
+ ?idx>=0{
+  st[3]=fnb[idx];
+  ?peek()!=41{decl(need(100));&maybe(44){decl(need(100))}}
+  need(41);pc=st[10];?pc!=fnp[idx]{^bad(29)}
+ }
+ st[11]=decl(0-1);
+ u5();u(1);lc=st[5];u5();put(127);tick();
+ ?idx>=0{ret=block();?ret==0{^bad(30)}put(0)}
+ :{st[3]=0;seps();&peek()!=0&&st[4]==0{?skip[st[3]]>st[3]{st[3]=skip[st[3]]}:{stmt()}seps()}}
+ put(11);patch(lc,st[10]-pc);patch(beg,st[5]-beg-5);^1
+}
+$datasec(){
+ @i=0;@j=0;?st[20]==0{^0}
+ u(st[20]);&i<st[20]{
+  put(0);ic(st[8]*4+ds[i]);put(11);u(dl[i]);j=0;
+  &j<dl[i]{put(db[ds[i]+j]);j=j+1}
+  i=i+1
+ }
+ sec(11);^0
+}
+$build(n){
+ @i=0;
+ &i<32{st[i]=0;i=i+1}
+ ?n<1||n>40000{^0-1}
+ st[0]=n;lex(n);?st[4]!=0{^0-st[4]}
+ scan();?st[4]!=0{^0-st[4]}
+ ou(0);ou(97);ou(115);ou(109);ou(1);ou(0);ou(0);ou(0);
+ types();imports();funcsec();memorysec();globsec();expsec();
+ u(st[9]+1);funbody(0-1);i=0;&i<st[9]&&st[4]==0{funbody(i);i=i+1}
+ ?st[4]!=0{^0-st[4]}
+ sec(10);datasec();^st[6]
+}
+$errpos(){^st[14]}
