@@ -218,8 +218,8 @@ function generate(ast,genOptions={}){
    if(x.k==='memop')return !['zero','clear','copy'].includes(x.name)&&x.a.every(q=>safeExpr(q,m))&&inBounds(x.a[0],Math.floor(x.size/2),m);
    return false
   }
-  function safeStraight(list){
-   const m=new Map();for(const q of list){
+  function safeStraight(list,initial=new Map()){
+   const m=new Map(initial);for(const q of list){
     if(q.k==='let'||q.k==='set'){if(!safeExpr(q.x,m))return false;let v=range(q.x,m);if(v)m.set(q.idx,v);else m.delete(q.idx)}
     else if(q.k==='astore'){if(!safeExpr(q.i,m)||!inBounds(q.i,q.size,m)||!safeExpr(q.x,m))return false}
     else if(q.k==='drop'){if(!safeExpr(q.x,m))return false}
@@ -300,7 +300,21 @@ function generate(ast,genOptions={}){
   case'ret':e(s.x);flush();emit(0x0f);break;
   case'out':if(s.x.k==='str'){let bytes=[...enc.encode(s.x.v)];if(offset+bytes.length>(ast.cells<=10000?65536:ast.cells*4+65536))throw new TrashError(null,'Строки не помещаются в память');icon(offset);icon(bytes.length);call(1);data.push([0,0x41,...signed(offset),0x0b,...u(bytes.length),...bytes]);offset+=bytes.length}else{e(s.x);call(0)}break;
   case'if':e(s.x);emit(0x04,0x40);ranges.clear();b(s.b);if(s.e.length){emit(0x05);ranges.clear();b(s.e)}emit(0x0b);ranges.clear();break;
-  case'loop':{let n=f.locals.size+s.id;e(s.x);set(n);ranges.clear();
+  case'loop':{let n=f.locals.size+s.id;
+   // Fixed-trip straight-line loop: retain only invariants and exact single-step
+   // induction intervals which cannot wrap i32, including the last update.
+   const seed=new Map();
+   if(!options.noLoopRange&&!options.noRangeProof&&s.x.k==='n'&&s.x.v>0&&s.b.every(q=>['set','let','astore','drop'].includes(q.k))){
+    for(const [id,r] of ranges){
+     const writes=s.b.filter(q=>['set','let'].includes(q.k)&&q.idx===id);
+     if(!writes.length){seed.set(id,r);continue}
+     if(writes.length!==1||r[0]!==r[1])continue;
+     const x=writes[0].x;if(x.k!=='bin'||!['+','-'].includes(x.op)||x.a.k!=='v'||x.a.idx!==id||x.b.k!=='n')continue;
+     const d=x.op==='+'?x.b.v:-x.b.v,end=r[0]+d*s.x.v,last=r[0]+d*(s.x.v-1);
+     if(Number.isSafeInteger(end)&&end>=-2147483648&&end<=2147483647)seed.set(id,[Math.min(r[0],last),Math.max(r[1],last)]);
+    }
+   }
+   e(s.x);set(n);ranges.clear();
    let group=s.b.map(q=>['let','set'].includes(q.k)?rewrite(q.x):null);
    let prepaid=!options.noPureGroup&&group.every(Boolean);
    if(prepaid){let cost=1+group.reduce((a,q)=>a+1+q.cost,0);
@@ -328,9 +342,9 @@ function generate(ast,genOptions={}){
     // Bounds traps flush it. When the full worst-case budget is unavailable,
     // the original slow path still applies partial effects one statement at a time.
     get(n);icon(0);emit(0x4a);get(n);emit(0x23,0);icon(loopCap+1);emit(0x6d,0x4c,0x71,0x04,0x40);
-    if(!options.noRangeProof&&safeStraight(s.b)){
+    if(!options.noRangeProof&&safeStraight(s.b,seed)){
      emit(0x23,0);get(n);icon(loopCap+1);emit(0x6c,0x6b,0x24,0);
-     const effectBody=()=>{ranges.clear();for(const q of s.b){if(q.k==='let'||q.k==='set'){e(q.x);remember(q);set(q.idx)}else if(q.k==='astore'){const off=addr(q);e(q.x);emit(0x36,2,...u(off))}else{e(q.x);emit(0x1a)}}};
+     const effectBody=()=>{ranges.clear();for(const [k,v] of seed)ranges.set(k,v);for(const q of s.b){if(q.k==='let'||q.k==='set'){e(q.x);remember(q);set(q.idx)}else if(q.k==='astore'){const off=addr(q);e(q.x);emit(0x36,2,...u(off))}else{e(q.x);emit(0x1a)}}};
      if(!options.noUnroll&&s.b.length<=12&&s.b.length>0){
       get(n);icon(2);emit(0x4e,0x04,0x40,0x03,0x40);
       effectBody();effectBody();get(n);icon(2);emit(0x6b,0x22,...u(n));icon(2);emit(0x4e,0x0d,0,0x0b,0x0b);
