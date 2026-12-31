@@ -2,6 +2,8 @@
 // Machine code for a single entry point, specialized to a Trash module.
 // Keep RSP fixed on both ABIs. R10 is the state pointer, R11D is remaining
 // fuel. EAX carries expression results, ECX and EDX are scratch registers.
+// After the ABI prologue, R8D and R9D can hold two hot root locals. Inlined
+// functions use disjoint scratch offsets and never allocate these registers.
 const {parse} = require('./compiler.js');
 const STATUS = Object.freeze({ok:0,invalid:1,fuel:2,bounds:3,divisionByZero:4,overflow:5});
 const DATA = 18; // result, fuel, 16 arguments, then persistent arrays
@@ -14,7 +16,7 @@ const cmp = new Map(Object.entries({'==':0x94,'!=':0x95,'<':0x9c,'<=':0x9e,'>':0
 const unsupported = reason=>{throw Error('Unsupported checked x64: '+reason)};
 const imm = n=>[n&255,(n>>>8)&255,(n>>>16)&255,n>>>24];
 
-function emitChecked(source, name, win) {
+function emitChecked(source, name, win, {optimize=true}={}) {
   const ast = parse(source);
   const functions = new Map(ast.functions.map(f=>[f.name,f]));
   const root = functions.get(name);
@@ -41,10 +43,30 @@ function emitChecked(source, name, win) {
     words=Math.max(words,i+1);
     return imm(i*4);
   }
-  const load = i=>emit(0x41,0x8b,0x82,...address(i));
-  const store = i=>emit(0x41,0x89,0x82,...address(i));
-  const loadC = i=>emit(0x41,0x8b,0x8a,...address(i));
-  const loadD = i=>emit(0x41,0x8b,0x92,...address(i));
+  // Count reads/writes with a small loop weight. Only the root frame has
+  // fixed offsets for the full lifetime of an invocation, including calls.
+  const registers=new Map();
+  if (optimize) {
+    const uses=root.localTypes.map(()=>0);
+    function visit(x,weight) {
+      if (!x || typeof x!=='object') return;
+      if (Array.isArray(x)) {for(const child of x) visit(child,weight);return}
+      if (x.k==='v'||x.k==='set') uses[x.idx]+=weight;
+      for (const key of ['a','i','x','e']) visit(x[key],weight);
+      visit(x.b,x.k==='loop'||x.k==='while'?Math.min(weight*8,512):weight);
+    }
+    visit(root.body,1);
+    const ids=uses.map((_,i)=>i).sort((a,b)=>uses[b]-uses[a]);
+    for(const id of ids.slice(0,2)) if(uses[id]) registers.set(start+id,registers.size);
+  }
+  function move(i,opcode,reg) {
+    if (registers.has(i)) emit(0x41,opcode,0xc0+(reg<<3)+registers.get(i));
+    else emit(0x41,opcode,0x82+(reg<<3),...address(i));
+  }
+  const load = i=>move(i,0x8b,0);
+  const store = i=>move(i,0x89,0);
+  const loadC = i=>move(i,0x8b,1);
+  const loadD = i=>move(i,0x8b,2);
   const literal = n=>emit(0xb8,...imm(n));
   const test = ()=>emit(0x85,0xc0);
   const bool = condition=>emit(0x0f,condition,0xc0,0x0f,0xb6,0xc0);
@@ -66,6 +88,42 @@ function emitChecked(source, name, win) {
     if (remainder) emit(0x89,0xd0);
     mark(done);
   }
+  // ECX is the validated index, EDX the count, EAX the constant value.
+  // SSE2 and volatile XMM0 are available on both supported x64 ABIs.
+  function fill(base) {
+    const vector=Symbol(),tail=Symbol(),scalar=Symbol(),done=Symbol();
+    const disp=imm(DATA*4+base);
+    emit(0x83,0xfa,4);branch(tail,0x82);
+    emit(0x66,0x0f,0x6e,0xc0,0x66,0x0f,0x70,0xc0,0); // movd / pshufd
+    mark(vector);
+    emit(0xf3,0x41,0x0f,0x7f,0x84,0x8a,...disp); // movdqu [r10+rcx*4+disp],xmm0
+    emit(0x83,0xc1,4,0x83,0xea,4,0x83,0xfa,4);branch(vector,0x83);
+    mark(tail);emit(0x85,0xd2);branch(done,0x84);
+    mark(scalar);
+    emit(0x41,0x89,0x84,0x8a,...disp,0xff,0xc1,0xff,0xca);branch(scalar,0x85);
+    mark(done);
+  }
+  // Specialize ~n{a[i]=value;i++} only for an invariant leaf. The original
+  // loop handles any possible trap so partial stores and fuel stay observable.
+  function fillLoop(s,ctx,done) {
+    const [out,step]=s.b;
+    if (s.b.length!==2 || out.k!=='astore' || out.i.k!=='v' ||
+        !['n','v'].includes(out.x.k) || out.i.idx===out.x.idx ||
+        step.k!=='set' || step.idx!==out.i.idx || step.x.k!=='bin' ||
+        step.x.op!=='+' || step.x.a.k!=='v' || step.x.a.idx!==step.idx ||
+        step.x.b.k!=='n' || step.x.b.v!==1) return;
+    const slow=Symbol(),pos=ctx.base+out.i.idx;
+    // EAX is positive. Cap before multiplying by three to prevent wrap.
+    emit(0x3d,...imm(Math.floor(50000/3)));branch(slow,0x87);
+    loadC(pos);
+    emit(0xba,...imm(out.size),0x29,0xca);branch(slow,0x82); // size-index
+    emit(0x39,0xd0);branch(slow,0x87); // count > space
+    emit(0x8d,0x14,0x40,0x41,0x39,0xd3);branch(slow,0x82); // fuel < 3*count
+    emit(0x41,0x29,0xd3,0x89,0xc2,0x01,0xc8);store(pos);
+    if (out.x.k==='n') literal(out.x.v); else load(ctx.base+out.x.idx);
+    fill(out.base);branch(done);
+    mark(slow);
+  }
   function memory(x,ctx,t) {
     if (!['clear','zero','sum_i32'].includes(x.name)) unsupported(x.name);
     const sum = x.name==='sum_i32';
@@ -80,7 +138,9 @@ function emitChecked(source, name, win) {
     emit(0xb9,...imm(x.size),0x29,0xc1);branch('bounds',0x82); // ecx = size-start
     emit(0x39,0xca);branch('bounds',0x87); // edx > ecx
     emit(0x41,0x29,0xd3);branch('fuel',0x88);
-    emit(0x89,0xc1,0x31,0xc0,0x85,0xd2); // ecx=start, eax=0
+    emit(0x89,0xc1,0x31,0xc0); // ecx=start, eax=0
+    if (optimize && !sum) { fill(x.base);literal(1);return; }
+    emit(0x85,0xd2);
     const loop=Symbol(),done=Symbol();
     branch(done,0x84);
     mark(loop);
@@ -118,7 +178,23 @@ function emitChecked(source, name, win) {
       default: unsupported(x.k);
     }
   }
+  const immediate=new Map(Object.entries({'+':0x05,'-':0x2d,band:0x25,bor:0x0d,bxor:0x35}));
+  const shift=new Map(Object.entries({shl:0xe0,shr:0xf8,ushr:0xe8}));
+  function constant(op,n) {
+    if (immediate.has(op)) emit(immediate.get(op),...imm(n));
+    else if (op==='*') emit(0x69,0xc0,...imm(n));
+    else if (shift.has(op)) emit(0xc1,shift.get(op),n&31);
+    else if (cmp.has(op)) {emit(0x3d,...imm(n));bool(cmp.get(op))}
+    else if (op==='/' && n>0 && n<=0x40000000 && (n&(n-1))===0) {
+      // Bias only negative dividends before SAR for truncation toward zero.
+      if (n!==1) emit(0x99,0x81,0xe2,...imm(n-1),0x01,0xd0,0xc1,0xf8,Math.log2(n));
+    } else return false;
+    return true;
+  }
   function binary(op,left,right,ctx,t) {
+    if (optimize && left.k==='n' && ['+','*','band','bor','bxor'].includes(op)) {
+      expression(right,ctx,t);constant(op,left.v);return;
+    }
     expression(left,ctx,t);
     if (op==='&&' || op==='||') {
       const done=Symbol();
@@ -126,12 +202,26 @@ function emitChecked(source, name, win) {
       expression(right,ctx,t);
       mark(done);test();bool(0x95);return;
     }
-    store(t);expression(right,ctx,t+1);
-    emit(0x89,0xc1);load(t);
+    if (optimize && right.k==='n' && constant(op,right.v)) return;
+    if (optimize && right.k==='v') loadC(ctx.base+right.idx);
+    else {
+      store(t);expression(right,ctx,t+1);
+      emit(0x89,0xc1);load(t);
+    }
     if (cmp.has(op)) { emit(0x39,0xc8);bool(cmp.get(op)); }
     else if (op==='/'||op==='%') divide(op==='%');
     else if (opcodes.has(op)) emit(...opcodes.get(op));
     else unsupported(op);
+  }
+  function jumpFalse(x,ctx,t,label) {
+    if (optimize && x.k==='bin' && cmp.has(x.op) && (x.b.k==='n'||x.b.k==='v')) {
+      expression(x.a,ctx,t);
+      if (x.b.k==='n') emit(0x3d,...imm(x.b.v));
+      else {loadC(ctx.base+x.b.idx);emit(0x39,0xc8)}
+      // SETcc 0x9? and near Jcc 0x8? use the same condition nibble.
+      branch(label,(cmp.get(x.op)-0x10)^1);return;
+    }
+    expression(x,ctx,t);test();branch(label,0x84);
   }
   function statements(body,ctx,t) {
     for (const s of body) {
@@ -140,28 +230,33 @@ function emitChecked(source, name, win) {
         case 'let': case 'set':
           expression(s.x,ctx,t);store(ctx.base+s.idx);break;
         case 'astore':
-          index(s,ctx,t);store(t);
-          expression(s.x,ctx,t+1);loadC(t);
+          index(s,ctx,t);
+          if (optimize && (s.x.k==='v'||s.x.k==='n')) {
+            emit(0x89,0xc1);expression(s.x,ctx,t);
+          } else {
+            store(t);expression(s.x,ctx,t+1);loadC(t);
+          }
           emit(0x41,0x89,0x84,0x8a,...imm(DATA*4+s.base));break;
         case 'drop': expression(s.x,ctx,t);break;
         case 'ret': expression(s.x,ctx,t);branch(ctx.done);break;
         case 'if': {
           const otherwise=Symbol(), done=Symbol();
-          expression(s.x,ctx,t);test();branch(otherwise,0x84);
-          statements(s.b,ctx,t);branch(done);
+          jumpFalse(s.x,ctx,t,otherwise);
+          statements(s.b,ctx,t);if(!optimize||s.e.length) branch(done);
           mark(otherwise);statements(s.e,ctx,t);mark(done);break;
         }
         case 'loop': {
           const loop=Symbol(),done=Symbol();
           expression(s.x,ctx,t);test();branch(done,0x8e); // skip count <= 0
           store(t);
+          if (optimize) fillLoop(s,ctx,done);
           mark(loop);tick();statements(s.b,ctx,t+1);
           emit(0x41,0xff,0x8a,...address(t));branch(loop,0x85);
           mark(done);break;
         }
         case 'while': {
           const loop=Symbol(),done=Symbol();
-          mark(loop);tick();expression(s.x,ctx,t);test();branch(done,0x84);
+          mark(loop);tick();jumpFalse(s.x,ctx,t,done);
           statements(s.b,ctx,t);branch(loop);mark(done);break;
         }
         default: unsupported(s.k);

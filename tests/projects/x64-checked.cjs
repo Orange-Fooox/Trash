@@ -24,6 +24,12 @@ $nested(n,m){@x=0;~n{~m{x+=1;?x>3{^x}}}^x}
 $limit(){&1{}^0}
 $wide(a1,a2,a3,a4,a5,a6,a7,a8,a9,a10,a11,a12,a13,a14,a15,a16){^a1+a16}
 $ops(x,y){^bxor(shl(x,y),ushr(y,x))+shr(x,y)+bor(x,y)-band(x,y)}
+$fill(i,n,v){~n{a[i]=v;i++}^i}
+$fillidx(i,n){~n{a[i]=i;i++}^i}
+$fillb(i,n){~n{b[i]=19;i++}^i}
+$fast(x){^bxor(9381*x+27,x/8-x/1024)+band(x,7)-bor(x,32)}
+$shift(x){^shr(x,39)+ushr(x,33)-shl(x,32)+(x<23)-(x==0)}
+$power(x){^x/1+x/2+x/1073741824+x/3+x%4}
 $nest(x){a[1]=x;^sum_i32(a,zero(b,0)-1,t(1)+1)}
 `;
 const names = T.parse(source).functions.map(f=>f.name);
@@ -64,6 +70,16 @@ async function inputs() {
     const x=i<100?edge[i%10]:next(), y=i<100?edge[Math.floor(i/10)]:next();
     for(const f of ['div','rem','logic','ops']) add(f,[x,y]);
   }
+  for (const x of [...edge,-1025,-1024,-1023,-9,-8,-7,1073741824]) {
+    for(const f of ['fast','shift','power']) add(f,[x]);
+  }
+  for(const i of [-2147483648,-1,0,1,4,7,8,9,2147483647])
+    for(const n of [-1,0,1,2,3,4,5,7,8,9,10,16667,2147483647])
+      for(const fuel of [1,3,5,7,9,14,15,16,17,26,27,28,29,30,50000]){
+        add('fill',[i,n,-1987623401],fuel);
+        add('fillidx',[i,n],fuel);
+        add('fillb',[i,n],fuel);
+      }
   for (const i of edge.concat([3,7,8,9,10])) {
     for (const n of [-1,0,1,2,8,9,10,2147483647]) {
       for (const f of ['reset','total','nested']) add(f,[i,n],100);

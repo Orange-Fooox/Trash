@@ -1,6 +1,5 @@
 'use strict';
 const {build,compare,stats}=require('../build.cjs'),assert=require('node:assert/strict');
-const engines=build('simulation','world.trash','insert',process.argv.includes('--generate'),{noFill:true});
 const N=100000,steps=4,seed=92417,rounds=11,warmups=3;
 let state=173429;
 const random=()=>{state^=state<<13;state^=state>>>17;state^=state<<5;return state>>>0};
@@ -86,6 +85,9 @@ function run({m,f}){
  compare(m.height,map.height,'height');compare(m.vox,map.vox,'voxel');
  return {grid:grid/steps,contacts:contacts/steps,update:update/steps,tick:(grid+contacts+update)/steps,world}
 }
+module.exports={N,steps,seed,initial,tx,ty,refs,map};
+if(require.main===module){
+const engines=build('simulation','world.trash','insert',process.argv.includes('--generate'),{noFill:true});
 const samples={trash:[],blood:[],control:[]},languages=Object.keys(samples);
 for(let i=-warmups;i<rounds;i++)for(let j=0;j<3;j++){
  const lang=languages[(i+warmups+j)%3];
@@ -93,3 +95,4 @@ for(let i=-warmups;i<rounds;i++)for(let j=0;j<3;j++){
 }
 console.log(JSON.stringify({...engines.report,N,steps,warmups,rounds,hits:refs.map(r=>r.hits),seed,
  histogram:map.histogram,trash:stats(samples.trash),blood:stats(samples.blood),control:stats(samples.control)},null,2))
+}
