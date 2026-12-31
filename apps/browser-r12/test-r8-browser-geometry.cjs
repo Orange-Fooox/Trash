@@ -1,0 +1,11 @@
+'use strict';
+const assert=require('node:assert/strict'),{makeSession}=require('./browser.cjs'),{makeEngine}=require('./engine.cjs'),{parseHTML,gather,visit}=require('./dom.cjs'),{layoutDocument}=require('./layout.cjs');
+(async()=>{
+ const html='<html><head><style>html,body{margin:0;padding:0;}#padding{height:240px;}#target{height:100px;width:80px;}#report{height:20px;display:block;}</style></head><body><div id="padding"></div><div id="target">Target</div><output id="report">pending</output><script>const t=document.getElementById("target"),out=document.getElementById("report");const top=t.getBoundingClientRect().top;new IntersectionObserver(entries=>{for(const e of entries)out.textContent="top="+top+" ratio="+e.intersectionRatio+" visible="+e.isIntersecting},{threshold:[0,.5,1]}).observe(t)</script></body></html>';
+ const root=parseHTML(html),a=gather(root),render=await makeEngine(),layout=layoutDocument(root,a.styles.map(x=>x.inline),'',render,320,{},100);let target;visit(root,n=>{if(n.attrs.id==='target')target=n.id});const rect=layout.geometry?.[target];assert.ok(rect&&rect.y>=220&&rect.width>0&&rect.height>=100,'layout provides actual target border box');
+ const s=await makeSession(render,async url=>({url,html}));let v=await s.command({cmd:'new',cols:33,viewport:{width:320,height:100,scrollX:0,scrollY:0}});
+ const id=v.id,msg=v=>v.runs.map(r=>r.text||'').join(' '); v=await s.command({cmd:'navigate',id,value:'https://example.test/',viewport:{width:320,height:100,scrollX:0,scrollY:0}});assert.deepEqual(v.jsErrors,[]);assert.equal(v.observers,1);assert.ok(msg(v).includes('top='+rect.y),'pre-script actual bounding rect');assert.ok(msg(v).includes('visible=false'),'initial observer not visible');
+ v=await s.command({cmd:'viewport',id,viewport:{width:320,height:100,scrollX:0,scrollY:rect.y}});assert.deepEqual(v.jsErrors,[]);assert.ok(msg(v).includes('ratio=1'),'scroll puts target in viewport');assert.ok(msg(v).includes('visible=true'));
+ v=await s.command({cmd:'viewport',id,viewport:{width:320,height:100,scrollX:0,scrollY:rect.y+rect.height+10}});assert.ok(msg(v).includes('visible=false'),'scroll out of viewport');
+ console.log('PASS actual layout border-box -> pre-script getBoundingClientRect -> browser viewport scroll -> IntersectionObserver -> live text re-render');
+})().catch(e=>{console.error(e);process.exitCode=1});
