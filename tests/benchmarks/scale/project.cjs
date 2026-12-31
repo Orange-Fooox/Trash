@@ -74,4 +74,5 @@ async function main(){
   console.log(JSON.stringify(report,null,2))
  }finally{tok.close();fs.rmSync(dir,{recursive:true,force:true})}
 }
-main().catch(e=>{console.error(e);process.exitCode=1})
+module.exports={generate};
+if(require.main===module)main().catch(e=>{console.error(e);process.exitCode=1})

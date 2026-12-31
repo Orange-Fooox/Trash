@@ -1,6 +1,13 @@
 #!/usr/bin/env node
 'use strict';
 const fs=require('node:fs'),path=require('node:path'),T=require('./compiler');
+const crypto=require('node:crypto');
+const digest=v=>crypto.createHash('sha256').update(v).digest('hex');
+function publish(file,data){
+ const tmp=file+'.'+crypto.randomUUID()+'.tmp';
+ try{fs.writeFileSync(tmp,data,{flag:'wx'});fs.renameSync(tmp,file)}
+ finally{fs.rmSync(tmp,{force:true})}
+}
 const fail=message=>{throw Error(message)};
 const record=x=>x!==null&&typeof x==='object'&&!Array.isArray(x);
 function target(s){
@@ -52,6 +59,45 @@ function sameExports(a,b){
 class Project{
  #items=new Map();
  #spec;
+ #disk;
+ // Only the export command reads the disk cache. A runtime always runs
+ // code freshly compiled from the sources in its own Project.
+ static emit(file,out){
+  if(typeof out!=='string'||!out)fail('Expected an output directory');
+  const {spec,sources}=read(file),project=new Project();
+  fs.mkdirSync(out,{recursive:true});
+  const index=path.join(out,'trash-build.json');
+  const version=digest(fs.readFileSync(__filename))+digest(fs.readFileSync(require.resolve('./compiler')));
+  const srcKeys=new Map([...sources].map(([name,s])=>[name,digest(s)]));
+  const identity=digest(JSON.stringify([version,spec,[...srcKeys]]));
+  let previous;
+  try{
+   const {sum,data}=JSON.parse(fs.readFileSync(index,'utf8'));
+   if(data.version===version&&sum===digest(JSON.stringify(data)))previous=data
+  }catch(e){if(e.code!=='ENOENT'&&!(e instanceof SyntaxError||e instanceof TypeError))throw e}
+  const disk=new Map();
+  for(const [name,r] of previous?.entries??[]){
+   if(srcKeys.get(name)!==r.source||!/^[a-f0-9]{64}$/.test(r.wasm))continue;
+   try{
+    const binary=fs.readFileSync(path.join(out,r.wasm+'.wasm'));
+    if(digest(binary)===r.wasm&&WebAssembly.validate(binary))disk.set(name,{...r,bytes:binary})
+   }catch(e){if(e.code!=='ENOENT')throw e}
+  }
+  if(previous?.identity===identity&&disk.size===sources.size){
+   return {modules:disk.size,built:[],reused:disk.size,wasmBytes:[...disk.values()].reduce((n,r)=>n+r.bytes.length,0)}
+  }
+  project.#disk=disk;
+  const result=project.build(spec,sources),entries=[];
+  for(const [name,m] of project.#items){
+   const wasm=digest(m.bytes);
+   if(disk.get(name)?.wasm!==wasm)publish(path.join(out,wasm+'.wasm'),m.bytes);
+   const signatures=[...m.functions].map(([fn,s])=>[fn,s.params,s.result]);
+   entries.push([name,{source:srcKeys.get(name),imports:digest(m.key),wasm,signatures}])
+  }
+  const data={version,identity,spec,entries};
+  publish(index,JSON.stringify({sum:digest(JSON.stringify(data)),data})+'\n');
+  return result
+ }
  get size(){return this.#items.size}
  load(file){const {spec,sources}=read(file);return this.build(spec,sources)}
  build(spec,sources){
@@ -71,6 +117,11 @@ class Project{
    });
    const key=JSON.stringify(links);
    let item=this.#items.get(name);
+   const hit=this.#disk?.get(name);
+   if(hit&&hit.imports===digest(key)){
+    const functions=new Map(hit.signatures.map(([fn,params,result])=>[fn,{params,result}]));
+    item={key,source,links,bytes:hit.bytes,functions}
+   }
    // Only source and imported signatures affect emitted code. Instances
    // are linked anew, including when a dependency changed only its body.
    if(!item||item.source!==source||item.key!==key){
@@ -163,6 +214,7 @@ if(require.main===module){
  const project=new Project(),file=process.argv[2];
  const print=v=>console.log(JSON.stringify(v,(k,x)=>typeof x==='number'&&!Number.isFinite(x)?String(x):x));
  try{
+  if(process.argv[3]==='--out'){print(Project.emit(file,process.argv[4]));return}
   const report=project.load(file);
   if(process.argv[3]==='--stdio'){
    print(report);
