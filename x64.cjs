@@ -128,13 +128,24 @@ function compileObject(source,fn,format,symbol=fn) {
   const text = machine(f,format==='coff');
   return format==='coff'?coff(text,symbol):elf(text,symbol);
 }
-module.exports = {compileObject};
+function compileCheckedObject(source,fn,format,symbol=fn) {
+  if (!['elf','coff'].includes(format)) throw Error('Expected elf or coff');
+  if (typeof symbol!=='string' || !/^[A-Za-z_][A-Za-z_0-9]*$/.test(symbol))
+    throw Error('Supply an ASCII C symbol');
+  const {text,layout} = require('./x64-checked.cjs').emitChecked(source,fn,format==='coff');
+  const bytes = format==='coff'?coff(text,symbol):elf(text,symbol);
+  return {bytes,layout};
+}
+module.exports = {compileObject,compileCheckedObject};
 if (require.main===module) {
   try {
-    const [file,fn,format,out,symbol] = process.argv.slice(2);
-    if (!out) throw Error('Usage: node x64.cjs file.trash function elf|coff output [symbol]');
-    const bytes = compileObject(fs.readFileSync(file,'utf8'),fn,format,symbol);
+    const checked = process.argv[2]==='--checked';
+    const [file,fn,format,out,symbol] = process.argv.slice(checked?3:2);
+    if (!out) throw Error('Usage: node x64.cjs [--checked] file.trash function elf|coff output [symbol]');
+    const source = fs.readFileSync(file,'utf8');
+    const {bytes,layout} = checked ? compileCheckedObject(source,fn,format,symbol)
+      : {bytes:compileObject(source,fn,format,symbol)};
     fs.writeFileSync(out,bytes,{flag:'wx'});
-    console.log(JSON.stringify({fn,format,out,bytes:bytes.length}));
+    console.log(JSON.stringify({fn,format,out,bytes:bytes.length,layout}));
   } catch (e) {console.error(e.message);process.exitCode=1}
 }
