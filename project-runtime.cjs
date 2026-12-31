@@ -1,0 +1,57 @@
+'use strict';
+const T=require('./compiler');
+const fail=message=>{throw Error(message)};
+function target(s){
+ const a=typeof s==='string'?s.split('.'):[];
+ if(a.length!==2||!a[0]||!a[1])fail('Expected module.function');
+ return a
+}
+function runtime(items,entry,maxSteps,profiler,state){
+  if(!Number.isInteger(maxSteps)||maxSteps<1||maxSteps>50000)fail('Expected 1..50000 steps');
+  const instances=state?.instances??new Map();
+  const fuel=new WebAssembly.Global({value:'i32',mutable:true},0);
+  let output=[],length=0;
+  function push(value){
+   const s=String(value);length+=s.length;
+   if(output.length>=3000||length>65536)fail('Output limit');
+   output.push(s)
+  }
+  function link(name){
+   if(instances.has(name))return instances.get(name);
+   const item=items.get(name),imports=Object.create(null);
+   for(const dep of item.links)imports[dep.name]=link(dep.from)[dep.symbol];
+   const text=(p,n)=>{
+    if(p<0||n<0||n>65536||p+n>ex.memory.buffer.byteLength)fail('Invalid string');
+    push(Buffer.from(ex.memory.buffer,p,n).toString('utf8'))
+   };
+   let mod=item.module;
+   const trash={fuel,number:push,text};
+   if(profiler){
+    mod=new WebAssembly.Module(T.compile(item.source,{project:true,links:item.links,skipCompact:true,profile:true}).bytes);
+    trash.trace=profiler.bind(name,item.functions,fuel)
+   }
+   const ex=new WebAssembly.Instance(mod,{link:imports,trash}).exports;
+   instances.set(name,ex);return ex
+  }
+  // Copy only declared arrays. Static strings are owned by the new module.
+  if(state?.previous){
+   for(const [name,old] of state.previous){
+    const length=items.get(name).cells*4;
+    const ex=link(name);
+    new Uint8Array(ex.memory.buffer,0,length).set(new Uint8Array(old.memory.buffer,0,length))
+   }
+   delete state.previous
+  }
+  return {call(qualified=entry,...args){
+   const [module,fn]=target(qualified),sig=items.get(module)?.functions.get(fn);
+   if(!sig)fail('Unknown export: '+qualified);
+   if(args.length!==sig.params.length||args.some((x,i)=>!Number.isFinite(x)||
+    (sig.params[i]==='i32'&&(!Number.isInteger(x)||x<-2147483648||x>2147483647))))fail('Invalid arguments');
+   const ex=link(module);
+   output=[];length=0;fuel.value=maxSteps;
+   let value;
+   try{value=ex[fn](...args)}catch(e){if(fuel.value<0)fail('Step limit: '+maxSteps);throw e}
+   return {value,output,steps:maxSteps-fuel.value}
+  }}
+}
+module.exports={runtime,target};
