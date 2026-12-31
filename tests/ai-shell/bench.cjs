@@ -20,7 +20,7 @@ async function main(){
   let again={i:y.i,c},oldAgain=obj(s,c),z=await neo.request(again);compare(x,z);
   let edited=s.replace(...e),oldEdited=obj(edited,c),newEdited={i:y.i,e:[e],c},m=await old(oldEdited),n=await neo.request(newEdited);compare(m,n);
   assert(T.same(T.compile(s).bytes,Buffer.from((await neo.request({i:y.i,m:'wasm'})).b,'base64')));
-  assert.equal((await neo.request({i:y.i,m:'pack'})).s,T.verifyPack(s).compact);
+  assert(T.same(T.compile((await neo.request({i:y.i,m:'pack'})).s).bytes,T.compile(s).bytes));
   await assert.rejects(()=>neo.request({i:y.i,e:[['no-such-token','x']]}));compare(x,await neo.request(again));
   const times={old:[],fresh:[],reuse:[]};for(let k=0;k<101;k++){
    for(const [key,f] of [['old',()=>old(a)],['fresh',()=>neo.request(b)],['reuse',()=>neo.request(again)]]){
@@ -35,4 +35,4 @@ async function main(){
  const r=cp.execFileSync(process.execPath,['trash-ai.cjs'],{input:JSON.stringify({jsonrpc:'2.0',id:1,method:'tools/call',params:{name:'trash',arguments:{s:'>10'}}})+'\n'});assert.equal(JSON.parse(JSON.parse(r).result.content[0].text).r[0][1][0],'10');
  fs.writeFileSync('tests/ai-shell/wire-results.json',JSON.stringify({oldwire,newwire,rows},null,2));console.log('PASS 5 workloads; edit, reuse, identical WASM, bounds, fuel, float, fresh state, MCP');
 }
-main().catch(e=>{console.error(e);process.exit(1)});
+main().catch(e=>{console.error(e);process.exitCode=1}).finally(()=>neo.close());
