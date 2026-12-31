@@ -22,8 +22,6 @@
   "license": "ODbL-1.0",
   "licenseUrl": "https://www.openstreetmap.org/copyright",
   "provenance": {
-    "sourceLibraryId": "libfile_f12934e5aed8819190cd006c057aa6ea",
-    "sourceBackingFileId": "file_000000000f448210a043e9a67db281b3",
     "htmlSha256": "aad88cc2214b7e3e0e27d3e8a5e094179b30a72436fa16dbbd7238eb75b1f15a",
     "embeddedDecodedDataSha256": "f098ea7ec460daf9cc0e4406677c63d127bfd8986a0c8beacdeaaa65a70d7d14",
     "osmTimestamp": "2026-12-16T14:52:24Z",
@@ -35,8 +33,8 @@
       111357.00836947752
     ],
     "sourceTileOriginMetres": [
-      -547.0,
-      56.0
+      -547,
+      56
     ],
     "sourceDataFormat": "ekb-city-cm-v1",
     "sourceAdapter": "Embedded JS unpackPath/buildingFromRow/roadFromRow; cm delta coordinates; x east/z south",
@@ -47,7 +45,8 @@
       "version": 23,
       "sourceUrl": "https://www.openstreetmap.org/api/0.6/way/47807305/full",
       "coordinateRecordSha256": "d98f9442bf659017767ce6ff6615b3d07caeddba491115bed3be72c0c0919f07"
-    }
+    },
+    "publicExport": "Private library references omitted; same OSM geometry and snapshot metadata."
   },
   "buildings": [
     {
@@ -56,22 +55,22 @@
       "polygon": [
         [
           279.86,
-          256.0
+          256
         ],
         [
           278.14,
-          247.0
+          247
         ],
         [
           230.87,
-          256.0
+          256
         ]
       ],
       "holes": [],
       "heightMeters": 16.8,
       "heightSource": "levels",
       "heightMeaning": "OSM building:levels count, existing source converts to height estimate",
-      "levels": 5.0,
+      "levels": 5,
       "buildingType": "government",
       "roof": null,
       "name": null,
@@ -113,10 +112,10 @@
         ]
       ],
       "holes": [],
-      "heightMeters": 6.0,
+      "heightMeters": 6,
       "heightSource": "tag",
       "heightMeaning": "OSM height attribute, not independently surveyed",
-      "levels": 1.0,
+      "levels": 1,
       "buildingType": "school",
       "roof": null,
       "name": null,
@@ -145,7 +144,7 @@
       "heightMeters": 13.7,
       "heightSource": "levels",
       "heightMeaning": "OSM building:levels count, existing source converts to height estimate",
-      "levels": 4.0,
+      "levels": 4,
       "buildingType": "office",
       "roof": null,
       "name": null,
@@ -175,7 +174,7 @@
         ],
         [
           71.64,
-          216.0
+          216
         ],
         [
           94.18,
@@ -191,10 +190,10 @@
         ]
       ],
       "holes": [],
-      "heightMeters": 23.0,
+      "heightMeters": 23,
       "heightSource": "levels",
       "heightMeaning": "OSM building:levels count, existing source converts to height estimate",
-      "levels": 7.0,
+      "levels": 7,
       "buildingType": "commercial",
       "roof": null,
       "name": "Европа",
@@ -239,7 +238,7 @@
       "heightMeters": 16.8,
       "heightSource": "levels",
       "heightMeaning": "OSM building:levels count, existing source converts to height estimate",
-      "levels": 5.0,
+      "levels": 5,
       "buildingType": "office",
       "roof": null,
       "name": null,
@@ -288,7 +287,7 @@
       "heightMeters": 19.9,
       "heightSource": "levels",
       "heightMeaning": "OSM building:levels count, existing source converts to height estimate",
-      "levels": 6.0,
+      "levels": 6,
       "buildingType": "apartments",
       "roof": null,
       "name": null,
@@ -301,7 +300,7 @@
       "osmId": 38607177,
       "polygon": [
         [
-          0.0,
+          0,
           0
         ],
         [
@@ -321,7 +320,7 @@
       "heightMeters": 7.5,
       "heightSource": "levels",
       "heightMeaning": "OSM building:levels count, existing source converts to height estimate",
-      "levels": 2.0,
+      "levels": 2,
       "buildingType": "retail",
       "roof": null,
       "name": null,
@@ -359,11 +358,11 @@
         ],
         [
           405.53,
-          256.0
+          256
         ],
         [
           430.45,
-          256.0
+          256
         ],
         [
           428.73,
@@ -426,7 +425,7 @@
       "heightMeters": 13.7,
       "heightSource": "levels",
       "heightMeaning": "OSM building:levels count, existing source converts to height estimate",
-      "levels": 4.0,
+      "levels": 4,
       "buildingType": "public",
       "roof": null,
       "name": null,
@@ -479,7 +478,7 @@
       "heightMeters": 10.6,
       "heightSource": "levels",
       "heightMeaning": "OSM building:levels count, existing source converts to height estimate",
-      "levels": 3.0,
+      "levels": 3,
       "buildingType": "office",
       "roof": null,
       "name": null,
@@ -501,11 +500,11 @@
         ],
         [
           745.85,
-          256.0
+          256
         ],
         [
           759.37,
-          256.0
+          256
         ],
         [
           757.1,
@@ -524,7 +523,7 @@
       "heightMeters": 19.9,
       "heightSource": "levels",
       "heightMeaning": "OSM building:levels count, existing source converts to height estimate",
-      "levels": 6.0,
+      "levels": 6,
       "buildingType": "yes",
       "roof": null,
       "name": null,
@@ -537,7 +536,7 @@
       "osmId": 39529983,
       "polygon": [
         [
-          768.0,
+          768,
           203.47
         ],
         [
@@ -549,7 +548,7 @@
           227.66
         ],
         [
-          768.0,
+          768,
           226.06
         ]
       ],
@@ -557,7 +556,7 @@
       "heightMeters": 19.9,
       "heightSource": "levels",
       "heightMeaning": "OSM building:levels count, existing source converts to height estimate",
-      "levels": 6.0,
+      "levels": 6,
       "buildingType": "civic",
       "roof": null,
       "name": null,
@@ -575,11 +574,11 @@
         ],
         [
           697.85,
-          256.0
+          256
         ],
         [
           707.73,
-          256.0
+          256
         ],
         [
           701.17,
@@ -627,7 +626,7 @@
           80.48
         ],
         [
-          719.0,
+          719,
           81.86
         ],
         [
@@ -683,7 +682,7 @@
       "heightMeters": 13.7,
       "heightSource": "levels",
       "heightMeaning": "OSM building:levels count, existing source converts to height estimate",
-      "levels": 4.0,
+      "levels": 4,
       "buildingType": "government",
       "roof": "hipped",
       "name": "Дом Н.И. Севастьянова",
@@ -773,11 +772,11 @@
           19.77
         ],
         [
-          768.0,
+          768,
           18.07
         ],
         [
-          768.0,
+          768,
           0
         ]
       ],
@@ -785,7 +784,7 @@
       "heightMeters": 16.8,
       "heightSource": "levels",
       "heightMeaning": "OSM building:levels count, existing source converts to height estimate",
-      "levels": 5.0,
+      "levels": 5,
       "buildingType": "government",
       "roof": null,
       "name": "Tarasov’s Mansion",
@@ -878,7 +877,7 @@
       "heightMeters": 19.9,
       "heightSource": "levels",
       "heightMeaning": "OSM building:levels count, existing source converts to height estimate",
-      "levels": 6.0,
+      "levels": 6,
       "buildingType": "apartments",
       "roof": null,
       "name": null,
@@ -911,7 +910,7 @@
           1.66
         ],
         [
-          395.0,
+          395,
           3.39
         ],
         [
@@ -939,7 +938,7 @@
       "heightMeters": 19.9,
       "heightSource": "levels",
       "heightMeaning": "OSM building:levels count, existing source converts to height estimate",
-      "levels": 6.0,
+      "levels": 6,
       "buildingType": "apartments",
       "roof": null,
       "name": null,
@@ -973,10 +972,10 @@
         ]
       ],
       "holes": [],
-      "heightMeters": 23.0,
+      "heightMeters": 23,
       "heightSource": "levels",
       "heightMeaning": "OSM building:levels count, existing source converts to height estimate",
-      "levels": 7.0,
+      "levels": 7,
       "buildingType": "apartments",
       "roof": null,
       "name": null,
@@ -1017,7 +1016,7 @@
       "heightMeters": 13.7,
       "heightSource": "levels",
       "heightMeaning": "OSM building:levels count, existing source converts to height estimate",
-      "levels": 4.0,
+      "levels": 4,
       "buildingType": "apartments",
       "roof": null,
       "name": null,
@@ -1062,7 +1061,7 @@
       "heightMeters": 29.2,
       "heightSource": "levels",
       "heightMeaning": "OSM building:levels count, existing source converts to height estimate",
-      "levels": 9.0,
+      "levels": 9,
       "buildingType": "apartments",
       "roof": null,
       "name": null,
@@ -1088,7 +1087,7 @@
         ],
         [
           252.83,
-          119.0
+          119
         ],
         [
           250.38,
@@ -1103,7 +1102,7 @@
       "heightMeters": 7.5,
       "heightSource": "levels",
       "heightMeaning": "OSM building:levels count, existing source converts to height estimate",
-      "levels": 2.0,
+      "levels": 2,
       "buildingType": "civic",
       "roof": "hipped",
       "name": "Дом Актёра",
@@ -1160,7 +1159,7 @@
       "heightMeters": 16.8,
       "heightSource": "levels",
       "heightMeaning": "OSM building:levels count, existing source converts to height estimate",
-      "levels": 5.0,
+      "levels": 5,
       "buildingType": "apartments",
       "roof": null,
       "name": null,
@@ -1201,7 +1200,7 @@
       "heightMeters": 7.5,
       "heightSource": "levels",
       "heightMeaning": "OSM building:levels count, existing source converts to height estimate",
-      "levels": 2.0,
+      "levels": 2,
       "buildingType": "retail",
       "roof": "hipped",
       "name": null,
@@ -1238,7 +1237,7 @@
           22.9
         ],
         [
-          223.0,
+          223,
           38.09
         ],
         [
@@ -1266,7 +1265,7 @@
       "heightMeters": 13.7,
       "heightSource": "levels",
       "heightMeaning": "OSM building:levels count, existing source converts to height estimate",
-      "levels": 4.0,
+      "levels": 4,
       "buildingType": "office",
       "roof": null,
       "name": null,
@@ -1299,7 +1298,7 @@
       "heightMeters": 7.5,
       "heightSource": "levels",
       "heightMeaning": "OSM building:levels count, existing source converts to height estimate",
-      "levels": 2.0,
+      "levels": 2,
       "buildingType": "yes",
       "roof": null,
       "name": null,
@@ -1348,7 +1347,7 @@
       "heightMeters": 13.7,
       "heightSource": "levels",
       "heightMeaning": "OSM building:levels count, existing source converts to height estimate",
-      "levels": 4.0,
+      "levels": 4,
       "buildingType": "apartments",
       "roof": null,
       "name": null,
@@ -1381,7 +1380,7 @@
       "heightMeters": 16.8,
       "heightSource": "levels",
       "heightMeaning": "OSM building:levels count, existing source converts to height estimate",
-      "levels": 5.0,
+      "levels": 5,
       "buildingType": "apartments",
       "roof": null,
       "name": null,
@@ -1434,7 +1433,7 @@
       "heightMeters": 7.5,
       "heightSource": "levels",
       "heightMeaning": "OSM building:levels count, existing source converts to height estimate",
-      "levels": 2.0,
+      "levels": 2,
       "buildingType": "yes",
       "roof": null,
       "name": null,
@@ -1503,7 +1502,7 @@
       "heightMeters": 13.7,
       "heightSource": "levels",
       "heightMeaning": "OSM building:levels count, existing source converts to height estimate",
-      "levels": 4.0,
+      "levels": 4,
       "buildingType": "office",
       "roof": null,
       "name": "УНИХИМ",
@@ -1540,7 +1539,7 @@
       "heightMeters": 10.6,
       "heightSource": "levels",
       "heightMeaning": "OSM building:levels count, existing source converts to height estimate",
-      "levels": 3.0,
+      "levels": 3,
       "buildingType": "office",
       "roof": null,
       "name": null,
@@ -1573,7 +1572,7 @@
       "heightMeters": 7.5,
       "heightSource": "levels",
       "heightMeaning": "OSM building:levels count, existing source converts to height estimate",
-      "levels": 2.0,
+      "levels": 2,
       "buildingType": "yes",
       "roof": null,
       "name": null,
@@ -1626,7 +1625,7 @@
       "heightMeters": 7.5,
       "heightSource": "levels",
       "heightMeaning": "OSM building:levels count, existing source converts to height estimate",
-      "levels": 2.0,
+      "levels": 2,
       "buildingType": "service",
       "roof": null,
       "name": null,
@@ -1659,7 +1658,7 @@
       "heightMeters": 4.4,
       "heightSource": "levels",
       "heightMeaning": "OSM building:levels count, existing source converts to height estimate",
-      "levels": 1.0,
+      "levels": 1,
       "buildingType": "yes",
       "roof": null,
       "name": null,
@@ -1688,7 +1687,7 @@
       "heightMeters": 4.4,
       "heightSource": "levels",
       "heightMeaning": "OSM building:levels count, existing source converts to height estimate",
-      "levels": 1.0,
+      "levels": 1,
       "buildingType": "yes",
       "roof": null,
       "name": null,
@@ -1721,7 +1720,7 @@
       "heightMeters": 4.4,
       "heightSource": "levels",
       "heightMeaning": "OSM building:levels count, existing source converts to height estimate",
-      "levels": 1.0,
+      "levels": 1,
       "buildingType": "school",
       "roof": null,
       "name": null,
@@ -1754,7 +1753,7 @@
       "heightMeters": 4.4,
       "heightSource": "levels",
       "heightMeaning": "OSM building:levels count, existing source converts to height estimate",
-      "levels": 1.0,
+      "levels": 1,
       "buildingType": "school",
       "roof": null,
       "name": null,
@@ -1791,7 +1790,7 @@
           152.5
         ],
         [
-          380.0,
+          380,
           151.68
         ],
         [
@@ -1815,7 +1814,7 @@
       "heightMeters": 10.6,
       "heightSource": "levels",
       "heightMeaning": "OSM building:levels count, existing source converts to height estimate",
-      "levels": 3.0,
+      "levels": 3,
       "buildingType": "school",
       "roof": null,
       "name": null,
@@ -1844,7 +1843,7 @@
       "heightMeters": 4.4,
       "heightSource": "levels",
       "heightMeaning": "OSM building:levels count, existing source converts to height estimate",
-      "levels": 1.0,
+      "levels": 1,
       "buildingType": "yes",
       "roof": null,
       "name": null,
@@ -1877,7 +1876,7 @@
       "heightMeters": 4.4,
       "heightSource": "levels",
       "heightMeaning": "OSM building:levels count, existing source converts to height estimate",
-      "levels": 1.0,
+      "levels": 1,
       "buildingType": "service",
       "roof": null,
       "name": null,
@@ -1914,7 +1913,7 @@
       "heightMeters": 4.4,
       "heightSource": "levels",
       "heightMeaning": "OSM building:levels count, existing source converts to height estimate",
-      "levels": 1.0,
+      "levels": 1,
       "buildingType": "yes",
       "roof": null,
       "name": null,
@@ -1947,7 +1946,7 @@
       "heightMeters": 4.4,
       "heightSource": "levels",
       "heightMeaning": "OSM building:levels count, existing source converts to height estimate",
-      "levels": 1.0,
+      "levels": 1,
       "buildingType": "yes",
       "roof": null,
       "name": null,
@@ -1960,7 +1959,7 @@
       "osmId": 259939025,
       "polygon": [
         [
-          768.0,
+          768,
           241.24
         ],
         [
@@ -1968,7 +1967,7 @@
           241.37
         ],
         [
-          768.0,
+          768,
           245.59
         ]
       ],
@@ -1976,7 +1975,7 @@
       "heightMeters": 4.4,
       "heightSource": "levels",
       "heightMeaning": "OSM building:levels count, existing source converts to height estimate",
-      "levels": 1.0,
+      "levels": 1,
       "buildingType": "service",
       "roof": null,
       "name": "ТП-1010",
@@ -2140,7 +2139,7 @@
       "heightMeters": 7.5,
       "heightSource": "levels",
       "heightMeaning": "OSM building:levels count, existing source converts to height estimate",
-      "levels": 2.0,
+      "levels": 2,
       "buildingType": "yes",
       "roof": "pyramidal",
       "name": null,
@@ -2181,7 +2180,7 @@
       "heightMeters": 4.4,
       "heightSource": "levels",
       "heightMeaning": "OSM building:levels count, existing source converts to height estimate",
-      "levels": 1.0,
+      "levels": 1,
       "buildingType": "yes",
       "roof": null,
       "name": null,
@@ -2255,7 +2254,7 @@
         ],
         [
           461.01,
-          128.0
+          128
         ],
         [
           460.4,
@@ -2274,7 +2273,7 @@
       "heightMeters": 4.4,
       "heightSource": "levels",
       "heightMeaning": "OSM building:levels count, existing source converts to height estimate",
-      "levels": 1.0,
+      "levels": 1,
       "buildingType": "yes",
       "roof": "dome",
       "name": "Ротонда",
@@ -2367,7 +2366,7 @@
       "heightMeters": 4.4,
       "heightSource": "levels",
       "heightMeaning": "OSM building:levels count, existing source converts to height estimate",
-      "levels": 1.0,
+      "levels": 1,
       "buildingType": "yes",
       "roof": "dome",
       "name": "Ротонда",
@@ -2433,7 +2432,7 @@
         ]
       ],
       "holes": [],
-      "heightMeters": 2.0,
+      "heightMeters": 2,
       "heightSource": "tag",
       "heightMeaning": "OSM height attribute, not independently surveyed",
       "levels": null,
@@ -2473,7 +2472,7 @@
       "heightMeters": 4.4,
       "heightSource": "levels",
       "heightMeaning": "OSM building:levels count, existing source converts to height estimate",
-      "levels": 1.0,
+      "levels": 1,
       "buildingType": "office",
       "roof": null,
       "name": null,
@@ -2495,11 +2494,11 @@
         ],
         [
           324.63,
-          256.0
+          256
         ],
         [
           376.83,
-          256.0
+          256
         ],
         [
           372.54,
@@ -2554,22 +2553,22 @@
           ],
           [
             347.57,
-            256.0
+            256
           ],
           [
             333.92,
-            256.0
+            256
           ],
           [
             332.97,
-            251.0
+            251
           ]
         ]
       ],
       "heightMeters": 10.6,
       "heightSource": "levels",
       "heightMeaning": "OSM building:levels count, existing source converts to height estimate",
-      "levels": 3.0,
+      "levels": 3,
       "buildingType": "university",
       "roof": null,
       "name": null,
@@ -2587,11 +2586,11 @@
         ],
         [
           442.12,
-          256.0
+          256
         ],
         [
           461.96,
-          256.0
+          256
         ],
         [
           461.08,
@@ -2610,7 +2609,7 @@
       "heightMeters": 7.5,
       "heightSource": "levels",
       "heightMeaning": "OSM building:levels count, existing source converts to height estimate",
-      "levels": 2.0,
+      "levels": 2,
       "buildingType": "yes",
       "roof": null,
       "name": "Подкова",
@@ -2796,7 +2795,7 @@
       "osmId": 35039824,
       "points": [
         [
-          128.0,
+          128,
           227.68
         ],
         [
@@ -2809,7 +2808,7 @@
         ],
         [
           68.97,
-          238.0
+          238
         ],
         [
           62.3,
@@ -3758,7 +3757,7 @@
       "osmId": 383583797,
       "points": [
         [
-          128.0,
+          128,
           227.68
         ],
         [
@@ -4236,7 +4235,7 @@
           199.05
         ],
         [
-          128.0,
+          128,
           227.68
         ]
       ],
@@ -4431,12 +4430,12 @@
           243.42
         ],
         [
-          582.0,
-          256.0
+          582,
+          256
         ],
         [
           612.17,
-          256.0
+          256
         ],
         [
           608.5,
@@ -4584,7 +4583,7 @@
           75.96
         ],
         [
-          668.0,
+          668,
           73.05
         ],
         [
@@ -4620,11 +4619,11 @@
         ],
         [
           484.92,
-          256.0
+          256
         ],
         [
           686.78,
-          256.0
+          256
         ],
         [
           680.36,
@@ -4664,16 +4663,16 @@
       "osmId": 38413989,
       "polygon": [
         [
-          709.0,
+          709,
           215.84
         ],
         [
           716.73,
-          256.0
+          256
         ],
         [
           724.54,
-          256.0
+          256
         ],
         [
           716.45,
@@ -4701,11 +4700,11 @@
           93.66
         ],
         [
-          768.0,
+          768,
           82.6
         ],
         [
-          768.0,
+          768,
           77.19
         ],
         [
@@ -4746,11 +4745,11 @@
           186.16
         ],
         [
-          768.0,
+          768,
           180.66
         ],
         [
-          768.0,
+          768,
           127.73
         ],
         [
@@ -4771,12 +4770,12 @@
       "osmId": 39842012,
       "polygon": [
         [
-          0.0,
-          256.0
+          0,
+          256
         ],
         [
           13.73,
-          256.0
+          256
         ],
         [
           12.86,
@@ -4891,11 +4890,11 @@
         ],
         [
           150.06,
-          256.0
+          256
         ],
         [
           203.03,
-          256.0
+          256
         ],
         [
           202.53,
@@ -5144,7 +5143,7 @@
           129.23
         ],
         [
-          623.0,
+          623,
           121.98
         ],
         [
@@ -5153,11 +5152,11 @@
         ],
         [
           608.75,
-          114.0
+          114
         ],
         [
           605.95,
-          122.0
+          122
         ],
         [
           599.57,
@@ -5239,7 +5238,7 @@
           0
         ],
         [
-          682.0,
+          682,
           39.43
         ],
         [
@@ -5302,11 +5301,11 @@
         ],
         [
           479.97,
-          256.0
+          256
         ],
         [
           484.93,
-          256.0
+          256
         ],
         [
           483.04,
@@ -5388,7 +5387,7 @@
           140.31
         ],
         [
-          742.0,
+          742,
           134.03
         ]
       ],
@@ -5405,11 +5404,11 @@
           145.39
         ],
         [
-          768.0,
+          768,
           145.78
         ],
         [
-          768.0,
+          768,
           141.73
         ],
         [
@@ -5426,7 +5425,7 @@
       "osmId": 69233143,
       "polygon": [
         [
-          768.0,
+          768,
           148.31
         ],
         [
@@ -5438,7 +5437,7 @@
           155.24
         ],
         [
-          768.0,
+          768,
           154.89
         ]
       ],
@@ -5451,7 +5450,7 @@
       "osmId": 69233150,
       "polygon": [
         [
-          768.0,
+          768,
           169.93
         ],
         [
@@ -5459,7 +5458,7 @@
           182.44
         ],
         [
-          768.0,
+          768,
           178.37
         ]
       ],
@@ -5472,7 +5471,7 @@
       "osmId": 69233178,
       "polygon": [
         [
-          768.0,
+          768,
           129.01
         ],
         [
@@ -5484,7 +5483,7 @@
           136.75
         ],
         [
-          768.0,
+          768,
           133.51
         ]
       ],
@@ -5502,11 +5501,11 @@
         ],
         [
           680.47,
-          256.0
+          256
         ],
         [
           686.78,
-          256.0
+          256
         ],
         [
           680.36,
@@ -5535,11 +5534,11 @@
         ],
         [
           663.6,
-          256.0
+          256
         ],
         [
           673.37,
-          256.0
+          256
         ],
         [
           667.86,
@@ -5560,11 +5559,11 @@
         ],
         [
           628.41,
-          256.0
+          256
         ],
         [
           656.54,
-          256.0
+          256
         ],
         [
           649.89,
@@ -5796,7 +5795,7 @@
           128.66
         ],
         [
-          472.0,
+          472,
           131.39
         ],
         [
@@ -5887,11 +5886,11 @@
         ],
         [
           496.52,
-          256.0
+          256
         ],
         [
           504.01,
-          256.0
+          256
         ],
         [
           499.83,
@@ -6003,7 +6002,7 @@
         ],
         [
           693.14,
-          94.0
+          94
         ]
       ],
       "holes": [],
@@ -6031,11 +6030,11 @@
           99.21
         ],
         [
-          768.0,
+          768,
           95.02
         ],
         [
-          768.0,
+          768,
           88.06
         ],
         [
@@ -6077,15 +6076,15 @@
       "polygon": [
         [
           555.52,
-          254.0
+          254
         ],
         [
           555.93,
-          256.0
+          256
         ],
         [
           560.57,
-          256.0
+          256
         ],
         [
           560.5,
@@ -6093,7 +6092,7 @@
         ],
         [
           560.41,
-          254.0
+          254
         ],
         [
           561.98,
@@ -6305,7 +6304,7 @@
       "coordinateQuality": "public mapped marker; not surveying; rounded older Wikidata point differs ~25 m",
       "heritageId": "6600000344",
       "wikidataId": "Q55584659",
-      "figureHeightMeters": 6.0,
+      "figureHeightMeters": 6,
       "pedestalHeightMeters": 10.2,
       "totalHeightMeters": 16.2,
       "heightSource": "public cultural education project (Belinka library); not independently measured",
@@ -6377,7 +6376,7 @@
         ],
         [
           116.52,
-          206.0
+          206
         ],
         [
           110.57,
