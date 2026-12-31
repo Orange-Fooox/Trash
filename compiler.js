@@ -217,8 +217,8 @@ function generate(ast,genOptions={}){
  const fnTypes=ast.functions.map(f=>{let n=f.params.length,p=f.localTypes.slice(0,n).map(wt),r=wt(f.retType),k=p.join(',')+'>'+r;if(!arity.has(k)){arity.set(k,types.length);types.push([0x60,...u(n),...p,1,r])}return arity.get(k)});
  const direct=f=>options.autoFuel&&!options.noDirect&&!f.called;
  const small=new Map();
- // Total functions made up solely of short conditional returns. No reads,
- // trapping arithmetic, side effects, calls or unbounded control flow.
+ // Total functions made up solely of short conditional returns. Reads
+ // must be provably in range even on an unselected branch.
  if(options.autoFuel&&!options.noInline)for(const f of ast.functions){
   if(f.hasFloat||f.params.length>3||f.body.length>3||f.body.at(-1).k!=='ret')continue;
   let nodes=0;
@@ -226,6 +226,13 @@ function generate(ast,genOptions={}){
    if(++nodes>18)return false;
    if(x.k==='v'||x.k==='n')return true;
    if(x.k==='un')return total(x.x);
+   if(x.k==='call')return intrinsic.has(x.name)&&x.a.every(total);
+   if(x.k==='arr'&&!options.noRangeProof&&!options.noArrayOpt){
+    const plus=x.i.k==='bin'&&x.i.op==='+'&&x.i.a.k==='n';
+    const off=plus?x.i.a.v:0,term=plus?x.i.b:x.i;
+    return term.k==='call'&&term.name==='band'&&term.a[1].k==='n'&&
+     off+term.a[1].v<x.size&&total(term)
+   }
    return x.k==='bin'&&!['/','%'].includes(x.op)&&total(x.a)&&total(x.b)
   }
   if(f.body.slice(0,-1).every(q=>q.k==='if'&&!q.e.length&&q.b.length===1&&q.b[0].k==='ret'&&total(q.x)&&total(q.b[0].x))&&total(f.body.at(-1).x))small.set(f.name,f.body)
@@ -541,6 +548,8 @@ function generate(ast,genOptions={}){
    for(let j=argc-1;j>=0;j--)set(temp+1+j);
    function scalar(x){
     if(x.k==='v')return get(temp+1+x.idx);
+    if(x.k==='call'){x.a.forEach(scalar);emit(intrinsic.get(x.name));return}
+    if(x.k==='arr'){scalar(x.i);icon(2);emit(0x74,0x28,2,...u(x.base));return}
     if(x.k==='n')return icon(x.v);
     if(x.k==='un'){
      if(x.op==='!'){scalar(x.x);emit(0x45)}
@@ -568,7 +577,7 @@ function generate(ast,genOptions={}){
   function e(x){switch(x.k){
    case'memop':memop(x);break;case'n':icon(x.v);break;case'float':{let a=new Uint8Array(8);new DataView(a.buffer).setFloat64(0,x.v,true);emit(0x44,...a);break}case'v':get(x.idx);break;
    case'arr':{const off=addr(x);emit(0x28,2,...u(off));break}
-   case'call':x.a.forEach(e);if(intrinsic.has(x.name))emit(intrinsic.get(x.name));else if(typedIntrinsic.has(x.name))emit(...typedIntrinsic.get(x.name)[2]);else if(small.has(x.name)&&!fastMeter)smallReturn(small.get(x.name),x.a.length);else call(fnIdx.get(x.name));break;
+   case'call':x.a.forEach(e);if(intrinsic.has(x.name))emit(intrinsic.get(x.name));else if(typedIntrinsic.has(x.name))emit(...typedIntrinsic.get(x.name)[2]);else if(small.has(x.name))smallReturn(small.get(x.name),x.a.length);else call(fnIdx.get(x.name));break;
    case'un':if(x.op==='!'){e(x.x);emit(0x45)}else if(x.ty==='f64'){e(x.x);emit(0x9a)}else{icon(0);e(x.x);emit(0x6b)}break;
    case'bin':if(x.a.ty==='f64'){e(x.a);e(x.b);emit(floatOps[x.op])}else if(!options.noMemFusion&&x.op!=='&&'&&x.op!=='||'&&x.a.k==='memop'&&x.b.k==='memop'&&x.a.name==='wwrite'&&x.b.name==='wread'&&x.a.array===x.b.array&&x.a.a.slice(0,3).every((v,i)=>['n','v'].includes(v.k)&&v.k===x.b.a[i].k&&(v.k==='n'?v.v===x.b.a[i].v:v.idx===x.b.a[i].idx))){
     memop(x.a,true);emit(ops[x.op])
@@ -699,23 +708,30 @@ function generate(ast,genOptions={}){
   // A statically bounded leaf can use a local counter when the whole call's
   // maximum cost is available. Exact fuel is flushed on returns and bounds traps.
   // Calls with insufficient fuel take the original per-statement path.
-  function leafExpr(x){
-   if(!x)return true;
-   if(x.k==='n'||x.k==='v')return true;
-   if(x.k==='arr')return leafExpr(x.i);
-   if(x.k==='un')return leafExpr(x.x);
-   if(x.k==='bin')return !['/','%'].includes(x.op)&&leafExpr(x.a)&&leafExpr(x.b);
-   if(x.k==='call')return intrinsic.has(x.name)&&x.a.every(leafExpr);
-   if(x.k==='memop')return !reductions.has(x.name)&&!['zero','clear','copy'].includes(x.name)&&x.a.every(leafExpr);
-   return false
+  // Count all inlined return paths, including calls nested in arguments.
+  // An unknown or trapping expression prevents local metering.
+  function extra(x){
+   if(!x||x.k==='n'||x.k==='v')return 0;
+   if(x.k==='arr')return extra(x.i);
+   if(x.k==='un')return extra(x.x);
+   if(x.k==='bin'&&!['/','%'].includes(x.op))return extra(x.a)+extra(x.b);
+   if(x.k==='call'||x.k==='memop'){
+    const args=x.a.reduce((cost,a)=>cost+extra(a),0);
+    if(x.k==='call'&&small.has(x.name))return args+small.get(x.name).length+1;
+    if(x.k==='call'?intrinsic.has(x.name):['wread','wwrite'].includes(x.name))return args
+   }
+   return Infinity
   }
   function bound(list){
    let n=0;
    for(const q of list){
-    if(['let','set','ret','drop'].includes(q.k)&&leafExpr(q.x)){n++;continue}
-    if(q.k==='astore'&&leafExpr(q.i)&&leafExpr(q.x)){n++;continue}
-    if(q.k==='if'&&leafExpr(q.x)){const a=bound(q.b),z=bound(q.e);if(a<0||z<0)return -1;n+=1+Math.max(a,z);continue}
-    return -1
+    n+=1+extra(q.x);
+    if(q.k==='astore')n+=extra(q.i);
+    else if(q.k==='if'){
+     const a=bound(q.b),z=bound(q.e);if(a<0||z<0)return -1;
+     n+=Math.max(a,z)
+    }else if(!['let','set','ret','drop'].includes(q.k))return -1;
+    if(n>128)return -1
    }return n
   }
   if(direct(f))emit(0x23,1,0x24,0);

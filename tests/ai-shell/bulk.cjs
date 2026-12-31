@@ -67,6 +67,18 @@ async function dot(){
  ])await compare('@a[64];@b[64];$test(i,v){~'+n+'{'+body+'}^i}',starts,budget);
  const inputs=Array.from({length:60},()=>[rand(),rand()&31]);
  inputs.push([0,0],[-2147483648,-1],[-8,0],[1,1]);
+ const lookup='@pad[3];@lut[17];@out[12];'+
+  '$pick(z,bg){?z{^lut[1+band(z,15)]}^bg}'+
+  '$wrap(x){?x<0{^lut[band(x,7)]}?x>9{^shl(x,3)}^bxor(x,19)}';
+ for(const body of [
+  '@i=0;~12{out[i]=pick(wrap(x+i),pick(y,i));i++}^i',
+  'out[0]=pick(x,y);?pick(y,x){out[1]=wrap(x)}^pick(out[0],out[1])',
+  'out[band(x,7)]=pick(y,x);^pick(lut[y],x)',
+  '@i=0;~12{?x&&pick(i,y){out[i]=pick(x,i)}i++}^out[3]'
+ ])await compare(lookup+'$test(x,y){'+body+'}',inputs,[1,2,3,4,5,6,7,8,10,14,16,20,42,100,130,150,170,500]);
+ // An invalid read in a skipped branch must never be speculated.
+ await compare('@a[8];$pick(x,b){?x{^a[1+band(b,7)]}^b}$test(x,y){^pick(x,y)}',
+  [[0,7],[1,7],[1,6],[0,-1],[1,-1]],[1,2,3,4,5,10,50000]);
  for(const src of [
   '$test(x,y){@t=0;&y!=0{t=x%y;x=y;y=t}^x}',
   '$test(x,y){&y{y=0;x=x%y}^x}',

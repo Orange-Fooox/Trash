@@ -3,7 +3,7 @@
 const T=require('./compiler');
 const readline=require('node:readline'),G=require('./graph.cjs'),fs=require('node:fs'),path=require('node:path'),crypto=require('node:crypto'),TOK=require('./tokenizer-client.cjs');
 // Session-local, bounded immutable compiled programs; numeric content fingerprints are stable on reload.
-const RULES='i32 default. @x=1;@a[8];a[i]=x;x=expr;x++;x+=e;>expr;>"text";$f(x){^expr} f(2);~n{…} &e{…} ?e{…}:{…}. ;/newline. :f64 types, e.g. $f(x:f64):f64{^x/2.0}. f64(x),trunc_i32,floor_f64,abs_f64,round_f32. + - * / % == != < > <= >= && || !. band/bor/bxor/shl/shr/ushr. Global i32 arrays. sum_i32(a,start,n), dot_i32(a,b,start,n), checked, n steps. 50k steps/call.';
+const RULES='i32 default. @x=1;@a[8];a[i]=x;x=expr;x++;x+=e;>expr;>"text";$f(x){^expr} f(2);~n{…} &e{…} ?e{…}:{…}. ;/newline. :f64 types, e.g. $f(x:f64):f64{^x/2.0}. f64(x),trunc_i32,floor_f64,abs_f64,round_f32. + - * / % == != < > <= >= && || !. band/bor/bxor/shl/shr/ushr. Global i32 arrays. sum_i32(a,start,n), dot_i32(a,b,i,n) or (a,b,i,j,n). dot_i16 same, signed halfword offsets, low half first. Checked, n steps. 50k steps/call.';
 let root=null,lastCount=null;function setRoot(p){root=fs.realpathSync(p);if(!fs.statSync(root).isDirectory())throw Error('Root must be directory')}
 function readSource(p){if(!root)fail('Project root not configured');if(typeof p!=='string'||path.isAbsolute(p)||!p.endsWith('.trash'))fail('Relative .trash file required');const within=f=>{const rel=path.relative(root,f);if(!rel||rel==='..'||rel.startsWith('..'+path.sep)||path.isAbsolute(rel))fail('Outside project root');return f};
  const f=within(fs.realpathSync(within(path.resolve(root,p))));
@@ -156,7 +156,7 @@ function error(e){return {e:e.message,l:e.line??null,c:e.column??null,...e.detai
 async function main(){
  const rl=readline.createInterface({input:process.stdin,crlfDelay:Infinity});
  for await(const line of rl){if(!line.trim())continue;let q;try{if(line.length>100000)fail('Request too long');q=JSON.parse(line);if(q.method){let result;switch(q.method){
- case'initialize':result={protocolVersion:'2025-06-18',capabilities:{tools:{}},serverInfo:{name:'trash-ai',version:'0.6.0-rc.1'}};break;
+ case'initialize':result={protocolVersion:'2025-06-18',capabilities:{tools:{}},serverInfo:{name:'trash-ai',version:'0.6.0-rc.2'}};break;
  case'ping':result={};break;
  case'tools/list':result={tools:[tool]};break;
  case'tools/call':{if(q.params?.name!=='trash')fail('Unknown tool');try{result={content:[{type:'text',text:JSON.stringify(await request(q.params.arguments))}]}}catch(e){result={isError:true,content:[{type:'text',text:JSON.stringify(error(e))}]}}break}
