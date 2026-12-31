@@ -1,0 +1,16 @@
+{
+  "name": "trash-browser-r8",
+  "version": "0.8.0",
+  "private": true,
+  "description": "Independent Trash/WASM browser with a bounded QuickJS WASM scripting realm",
+  "dependencies": {
+    "@jitl/quickjs-wasmfile-release-sync": "0.32.0",
+    "@resvg/resvg-wasm": "2.6.2",
+    "es-module-lexer": "3.0.6",
+    "quickjs-emscripten-core": "0.32.0"
+  },
+  "scripts": {
+    "start": "node browser.cjs",
+    "test": "node test-r3.cjs && node test-r4.cjs && node test-r5.cjs && node test-r6-cascade.cjs && node test-r6-dom.cjs && node test-r6-integration.cjs && node test-r7-blob.cjs && node test-r7-fetch.cjs && node test-r7-dynamic.cjs && node test-r7-background.cjs && node test-r7-layout.cjs && node test-r8-geometry.cjs && node test-r8-browser-geometry.cjs && node test-r8-flex.cjs"
+  }
+}
