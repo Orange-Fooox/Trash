@@ -387,7 +387,13 @@ function generate(ast,genOptions={}){
    const last=s.b.at(-1),step=last.x,id=last.idx,len=s.x.v;
    if(last.k!=='set'||step.k!=='bin'||step.op!=='+'||step.a.k!=='v'||
       step.a.idx!==id||step.b.k!=='n'||step.b.v!==1)return null;
-   if(!s.b.slice(0,-1).every(q=>q.k==='astore'||q.k==='set'&&q.idx!==id))return null;
+   // The final increment must be the only assignment to the induction variable.
+   // A conditional store need not execute, so a failed guard retains the old loop.
+   function stable(q){
+    if(q.k==='if'&&!options.noBranchProof)return q.b.every(stable)&&q.e.every(stable);
+    return q.k==='astore'||q.k==='set'&&q.idx!==id
+   }
+   if(!s.b.slice(0,-1).every(stable))return null;
    function delta(x){
     if(x.k==='v'&&x.idx===id)return 0;
     if(x.k==='bin'&&x.a.k==='v'&&x.a.idx===id&&x.b.k==='n'){
@@ -399,6 +405,7 @@ function generate(ast,genOptions={}){
    const offsets=new Map();
    let lo=0,hi=2147483647-len,bias=0;
    function scan(x){
+    if(x.k==='if'){scan(x.x);x.b.forEach(scan);x.e.forEach(scan);return}
     if(x.k==='arr'||x.k==='astore'){
      const d=delta(x.i);
      if(d!==null&&Math.abs(d)<=5000000){
@@ -628,6 +635,44 @@ function generate(ast,genOptions={}){
    get(meter);icon(0);emit(0x48,0x04,0x40,0x00,0x0b);
    return true
   }
+  // A completed load in an if condition proves the index was valid on
+  // both outgoing edges. Only record direct, unconditionally evaluated
+  // reads. Do not speculate a skipped RHS, or reuse a fact past a write.
+  function provedRead(x){
+   if(x.k==='bin'){
+    provedRead(x.a);
+    if(x.op!=='&&'&&x.op!=='||')provedRead(x.b);
+    return
+   }
+   if(x.k!=='arr')return;
+   let i=x.i,d=0;
+   if(i.k==='bin'&&i.b.k==='n'&&(i.op==='+'||i.op==='-')){
+    d=i.op==='+'?i.b.v:-i.b.v;i=i.a
+   }
+   // With a small displacement a signed wrap cannot end inside a Trash array.
+   if(i.k!=='v'||Math.abs(d)>5000000)return;
+   const r=ranges.get(i.idx),lo=Math.max(-d,r?.[0]??-2147483648),hi=Math.min(x.size-1-d,r?.[1]??2147483647);
+   if(lo<=hi)ranges.set(i.idx,[lo,hi])
+  }
+  function branch(s){
+   e(s.x);emit(0x04,0x40);
+   if(options.noBranchProof||options.noLoopRange||options.noRangeProof||options.noArrayOpt){
+    ranges.clear();b(s.b);if(s.e.length){emit(0x05);ranges.clear();b(s.e)}
+    emit(0x0b);ranges.clear();return
+   }
+   provedRead(s.x);
+   const entry=new Map(ranges);
+   b(s.b);
+   const left=new Map(ranges);
+   ranges.clear();for(const [k,r] of entry)ranges.set(k,r);
+   if(s.e.length){emit(0x05);b(s.e)}
+   emit(0x0b);
+   for(const [k,r] of ranges){
+    const l=left.get(k);
+    if(!l)ranges.delete(k);
+    else ranges.set(k,[Math.min(l[0],r[0]),Math.max(l[1],r[1])])
+   }
+  }
   function b(list){for(let j=0;j<list.length;j++){
   const s=list[j];
   if(!options.noPureGroup&&['let','set','ret'].includes(s.k)){
@@ -641,7 +686,7 @@ function generate(ast,genOptions={}){
   case'drop':e(s.x);emit(0x1a);break;
   case'ret':e(s.x);flush();emit(0x0f);break;
   case'out':if(s.x.k==='str'){let bytes=[...enc.encode(s.x.v)];if(offset+bytes.length>(ast.cells<=10000?65536:ast.cells*4+65536))throw new TrashError(null,'Строки не помещаются в память');icon(offset);icon(bytes.length);call(1);data.push([0,0x41,...signed(offset),0x0b,...u(bytes.length),...bytes]);offset+=bytes.length}else{e(s.x);call(0)}break;
-  case'if':e(s.x);emit(0x04,0x40);ranges.clear();b(s.b);if(s.e.length){emit(0x05);ranges.clear();b(s.e)}emit(0x0b);ranges.clear();break;
+  case'if':branch(s);break;
   case'loop':{let n=f.locals.size+s.id;
    // Fixed-trip straight-line loop: retain only invariants and exact single-step
    // induction intervals which cannot wrap i32, including the last update.
@@ -704,7 +749,15 @@ function generate(ast,genOptions={}){
      ranges.clear();emit(0x05);
     }else{
      emit(0x23,0);set(meter);fastMeter=true;
-     emit(0x03,0x40);ranges.clear();if(plan)for(const [k,v] of seed)ranges.set(k,v);tick();b(s.b);get(n);icon(1);emit(0x6b,0x22,...u(n),0x0d,0,0x0b);
+     // Indexed gathers stay scalar and ordered. Reload the indirect index
+     // every time so aliases, the first trap and partial writes stay observable.
+     const stride=plan&&!options.noBranchProof&&!options.noUnroll&&plan.len%4===0&&
+      s.b.length===2&&s.b[0].k==='astore'&&s.b[0].x.k==='arr'&&s.b[0].x.i.k==='arr'?4:1;
+     emit(0x03,0x40);
+     for(let lane=0;lane<stride;lane++){
+      ranges.clear();if(plan)for(const [k,v] of seed)ranges.set(k,v);tick();b(s.b)
+     }
+     get(n);icon(stride);emit(0x6b,0x22,...u(n),0x0d,0,0x0b);
      flush();fastMeter=false;ranges.clear();emit(0x05);
     }
     emit(0x02,0x40,0x03,0x40);get(n);icon(0);emit(0x4c,0x0d,1);
