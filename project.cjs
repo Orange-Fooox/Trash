@@ -219,11 +219,7 @@ class Project{
     fresh();
     const {next,report}=this.#evaluate(edits,probe);
     if(!next)return report;
-    for(const [name,item] of current){
-     const updated=next.#item(name);
-     if(item.layout!==updated.layout||!sameExports(item.functions,updated.functions))
-      fail('Incompatible live layout or signatures: '+name)
-    }
+    this.#compatible(next);
     const pending={instances:new Map(),previous:state.instances};
     const replacement=next.#runtime(maxSteps,null,pending);
     this.#items=current=next.#items;
@@ -240,9 +236,28 @@ class Project{
   if(!this.#spec)fail('Build a project first');
   return require('./parallel.cjs').parallel(this.#items,this.#spec.entry,jobs,workers)
  }
+ #compatible(next){
+  for(const [name,item] of this.#items){
+   const updated=next.#item(name);
+   if(item.layout!==updated.layout||!sameExports(item.functions,updated.functions))
+    fail('Incompatible live layout or signatures: '+name)
+  }
+ }
+ tune({test,candidates,auto}){
+  if(!this.replay().ok)fail('Fix failing tests before tuning');
+  const options={candidates,auto,source:auto?this.get(auto):null};
+  const {items,report}=require('./tune.cjs').tune(this.#items,test,this.#suite.list(),options,edits=>{
+   const {next}=this.#stage(edits);
+   this.#compatible(next);
+   return next.#items
+  });
+  this.#items=items;
+  return report
+ }
  request(q){
   if(!record(q))fail('Expected a request object');
   switch(q.op){
+   case 'tune':return this.tune(q);
    case 'parallel':return this.parallel(q.jobs,q.workers);
    case 'live':return (this.#session??=this.live()).call(q.fn,...(q.args??[]));
    case 'reload':return (this.#session??=this.live()).patch(q.edits,q.probe);
@@ -272,10 +287,21 @@ if(require.main===module){
    print(report);
    const lines=require('node:readline').createInterface({input:process.stdin,crlfDelay:Infinity});
    (async()=>{
-    for await(const line of lines){
-     try{print(await project.request(JSON.parse(line)))}
-     catch(e){print({error:e.message,line:e.line,column:e.column})}
-    }
+    const counter=process.argv.includes('--tokens',4)?require('./tokenizer-client.cjs'):null;
+    try{
+     for await(const line of lines){
+      let reply;
+      try{reply=await project.request(JSON.parse(line))}
+      catch(e){reply={error:e.message,line:e.line,column:e.column}}
+      if(counter){
+       try{
+        const {counts:[input,output]}=await counter.count([line,JSON.stringify(reply)]);
+        reply.tokens={encoding:'o200k_base',input,output,total:input+output}
+       }catch(e){reply.tokens={error:e.message}}
+      }
+      print(reply)
+     }
+    }finally{counter?.close()}
    })().catch(e=>{print({error:e.message});process.exitCode=1})
   }else print({...report,...project.runtime().call(undefined,...process.argv.slice(3).map(Number))})
  }catch(e){print({error:e.message,line:e.line,column:e.column});process.exitCode=1}

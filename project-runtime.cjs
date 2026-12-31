@@ -33,6 +33,7 @@ function runtime(items,entry,maxSteps,profiler,state){
    const ex=new WebAssembly.Instance(mod,{link:imports,trash}).exports;
    instances.set(name,ex);return ex
   }
+  if(state?.prelink)for(const call of state.prelink)link(target(call.fn)[0]);
   // Copy only declared arrays. Static strings are owned by the new module.
   if(state?.previous){
    for(const [name,old] of state.previous){
