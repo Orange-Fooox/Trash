@@ -4,27 +4,17 @@
 
 **Язык программирования для людей и искусственного интеллекта.**
 
-Trash — самостоятельный экспериментальный компилятор, который превращает компактные команды в WebAssembly. Три языка ввода: русский, английский и китайский. Простые текстовые команды разбираются без участия нейросети.
+Trash — экспериментальный компилятор компактного синтаксиса в WebAssembly. Поддерживает ввод на русском, английском и китайском языках, функции, массивы, условия, циклы и диагностику ошибок. Не требует нейросети или платного API для компиляции.
 
-## Возможности
+## Скачать
 
-- Компактный синтаксис для ИИ.
-- Независимая компиляция напрямую в WebAssembly.
-- Локальная работа без платных API.
-- Диагностика ошибок с указанием строки и столбца.
-- Массивы, функции и работа с состоянием.
-- Единый интерфейс для ИИ через JSONL и MCP.
+- [Trash Studio](https://github.com/Orange-Fooox/Trash/raw/refs/heads/main/Trash-Studio.html) — редактор, компиляция, запуск и экспорт WASM.
+- [Trash Chess](https://github.com/Orange-Fooox/Trash/raw/refs/heads/main/Trash-Chess.html) — автономные шахматы.
+- [Исходники](https://github.com/Orange-Fooox/Trash/archive/refs/heads/main.zip)
 
-## Trash Studio
+## Для разработчиков
 
-![Интерфейс Trash Studio](art/studio-preview.jpg)
-
-Редактор, компиляция, запуск, сжатие исходников и экспорт WASM — в одном приложении.
-
-[Скачать Trash Studio](https://github.com/Orange-Fooox/Trash/raw/refs/heads/main/Trash-Studio.html) · [Правила для ИИ](AI-COMPACT.txt) · [Скачать исходники](https://github.com/Orange-Fooox/Trash/archive/refs/heads/main.zip)
-
-## Текущая версия
-
-**0.3.1 — экспериментальная версия.** Независимый компилятор поддерживает целочисленные вычисления, массивы, функции, параметры, условия и циклы. Внутренний счётчик шагов, ускоренные массивы и опциональная оптимизация WebAssembly.
-
-[Шахматы на Trash](https://github.com/Orange-Fooox/Trash/raw/refs/heads/main/Trash-Chess.html) — автономная игра для двух игроков.
+- [Краткий синтаксис](AI-COMPACT.txt) · [Правила для ИИ и MCP](AI-RULES.md)
+- Компилятор: `compiler.js`. JSONL: `node trash-cli.cjs`. MCP STDIO: `node trash-mcp.cjs`.
+- Текущая экспериментальная версия: **0.3.1**.
+- [Проверки и воспроизведение](tests/README.md).

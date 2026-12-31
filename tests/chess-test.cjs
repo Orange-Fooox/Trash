@@ -1,5 +1,6 @@
-const T=require('./compiler.js'),fs=require('fs'),assert=require('assert/strict');
-(async()=>{const r=T.verifyPack(fs.readFileSync('chess.trash','utf8'));const x=await T.createRuntime(r.bytes);
+process.chdir(__dirname);
+const T=require('../compiler.js'),fs=require('fs'),assert=require('assert/strict');
+(async()=>{const r=T.verifyPack(fs.readFileSync('../chess.trash','utf8'));const x=await T.createRuntime(r.bytes);
 const c=(...a)=>x.call(...a).value, p=(f,t,prom=5)=>c('play',f,t,prom), sq=(s)=>('abcdefgh'.indexOf(s[0])+8*(+s[1]-1)), turn=()=>c('turn'),piece=(s)=>c('square',sq(s));
 let passed=0;function test(n,fn){fn();passed++;console.log('PASS',n)}
 function setup(side,items){c('clear_position',side);for(const [s,v] of Object.entries(items))c('set_square',sq(s),v)}

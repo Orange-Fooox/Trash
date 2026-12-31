@@ -1,4 +1,5 @@
-const T=require('./compiler');const assert=require('assert/strict');
+process.chdir(__dirname);
+const T=require('../compiler');const assert=require('assert/strict');
 (async()=>{
  const forms=[
  'array board[64];fn set_cell(x,v){board[x]=v;return board[x]}fn total(n){let i=0;let a=0;while i<n{a=a+board[i];i=i+1}return a}',

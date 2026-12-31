@@ -1,4 +1,4 @@
-const T=require('../../compiler'),O=require('./compiler-0.3.0.js'),assert=require('assert/strict'),fs=require('fs');
+const T=require('../../../compiler'),O=require('./compiler-0.3.0.js'),assert=require('assert/strict'),fs=require('fs');
 const examples={
  static:'@a[32];$work(n){@i=0;@s=0;~n{a[7]=i;a[8]=i+1;s=s+a[7]+a[8];i=i+1}^s}',
  dynamic:'@a[1000];$work(n){@i=0;@s=0;~n{a[i%1000]=i;s=s+a[i%1000];i=i+1}^s}',

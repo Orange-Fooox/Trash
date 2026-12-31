@@ -1,4 +1,4 @@
-const T=require('../../compiler'),O=require('./compiler-0.3.0.js'),assert=require('assert/strict'),fs=require('fs');
+const T=require('../../../compiler'),O=require('./compiler-0.3.0.js'),assert=require('assert/strict'),fs=require('fs');
 (async()=>{
 const programs=[
 '>42','@x=0;~21{x=x+1}>x','@b[4];b[0]=14;b[3]=7;>b[0]+b[3]','@b[4];$f(i,v){b[i]=v;^b[i]}>f(2,19)','@a[8];$sum(n){@i=0;@s=0;&i<n{a[i]=i*2;s=s+a[i];i=i+1}^s}>sum(8)','$f(n){?n<=0{^1}^n*f(n-1)}>f(6)','>"привет"','@x=0;?1{x=x+5}:{x=x-1}>x','@a[8];@b[4];b[3]=5;a[b[3]]=7;>a[b[3]]'

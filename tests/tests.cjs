@@ -1,4 +1,5 @@
-const assert=require('node:assert/strict');const T=require('./compiler.js'),{request}=require('./trash-cli.cjs');
+process.chdir(__dirname);
+const assert=require('node:assert/strict');const T=require('../compiler.js'),{request}=require('../trash-cli.cjs');
 const cases=[
  ['let score=0; repeat 10 {score=score+3;} if score==30 { print "OK" } else {print "NO"};print score',['OK','30']],
  ['пусть очки=0; повтори 10 {очки=очки+3;} если очки==30 {печать "OK"} иначе {печать "NO"};печать очки',['OK','30']],

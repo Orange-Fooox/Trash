@@ -41,5 +41,5 @@ def go():
   v=m[seed%len(m)];out.extend((*v,c.play(*v),c.status()))
   out.extend(c.square(i) for i in range(64))
  return out
-t=time.perf_counter();result=go();actual=json.loads(pathlib.Path('wasm-equivalence.json').read_text())['results'];assert result==actual, next((i,a,b) for i,(a,b) in enumerate(zip(result,actual)) if a!=b)
+t=time.perf_counter();result=go();actual=json.loads(pathlib.Path(__file__).resolve().with_name('wasm-equivalence.json').read_text())['results'];assert result==actual, next((i,a,b) for i,(a,b) in enumerate(zip(result,actual)) if a!=b)
 print('Python verified',len(result),'values, exact, ms',round((time.perf_counter()-t)*1000,1))

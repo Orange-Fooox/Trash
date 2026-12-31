@@ -9,3 +9,8 @@ art/TRASH-logo-final.png
 art/studio-desktop.png
 art/studio-mobile.png
 mcp-test.jsonl
+
+# Local test output
+tests/results/*.png
+tests/**/__pycache__/
+tests/**/*.pyc
