@@ -226,7 +226,8 @@ const signed=n=>{let v=[],end=false;n|=0;while(!end){let b=n&127;n>>=7;end=(n===
 const str=s=>{let b=[...enc.encode(s)];return [...u(b.length),...b]},vec=a=>[...u(a.length),...a.flat()],sec=(id,a)=>[id,...u(a.length),...a];
 function generate(ast,genOptions={}){
  const options=genOptions,wt=t=>t==='f64'?0x7c:0x7f;
- const deps=ast.links??[],start=2+deps.length;
+ const deps=ast.links??[],trace=2+deps.length,start=trace+(options.profile?1:0);
+ if(options.profile&&!options.project)throw Error('Profiling requires a project');
  if((deps.length&&!options.project)||(options.project&&options.autoFuel))throw Error('Project imports require shared fuel');
  const data=[],fnIdx=new Map(ast.functions.map((f,i)=>[f.name,start+1+i]));
  deps.forEach((f,i)=>fnIdx.set(f.name,2+i));let offset=ast.cells*4;
@@ -264,6 +265,7 @@ function generate(ast,genOptions={}){
   let fastMeter=false;const meter=temp+7;
   function flush(){if(fastMeter){get(meter);emit(0x24,0)}}
   function trap(){flush();emit(0x00)}
+  function finish(){flush();if(options.profile){icon(0);call(trace)}emit(0x0f)}
   function tick(n=1){if(fastMeter){get(meter);icon(n);emit(0x6b);set(meter);return}if(n===1){if(fuelMode==='call')call(fuelIndex);else emit(...tickOps)}else {emit(0x23,0);icon(n);emit(0x6b,0x24,0,0x23,0);icon(0);emit(0x48,0x04,0x40,0x00,0x0b)}}
   let vectorUsed=false;
   // Only pure, non-trapping expressions are allowed in a precharged group.
@@ -275,7 +277,7 @@ function generate(ast,genOptions={}){
    if(x.k==='un'){let q=rewrite(x.x,bind,allowCalls);return q?{x:{...x,x:q.x},cost:q.cost}:null}
    if(x.k==='bin'&&!['/','%','&&','||'].includes(x.op)){let a=rewrite(x.a,bind,allowCalls),b=rewrite(x.b,bind,allowCalls);return a&&b?{x:{...x,a:a.x,b:b.x},cost:a.cost+b.cost}:null}
    if(x.k==='call'&&intrinsic.has(x.name)){let a=x.a.map(q=>rewrite(q,bind,allowCalls));return a.every(Boolean)?{x:{...x,a:a.map(q=>q.x)},cost:a.reduce((n,q)=>n+q.cost,0)}:null}
-   if(x.k==='call'&&allowCalls&&x.a.every(leaf)){
+   if(!options.profile&&x.k==='call'&&allowCalls&&x.a.every(leaf)){
     let target=ast.functions.find(q=>q.name===x.name);
     if(!target||target.hasFloat||target.body.length!==1||target.body[0].k!=='ret')return null;
     let a=x.a.map(q=>rewrite(q,bind,allowCalls));if(!a.every(Boolean))return null;
@@ -711,13 +713,13 @@ function generate(ast,genOptions={}){
   if(!options.noPureGroup&&['let','set','ret'].includes(s.k)){
    let group=[],count=0;
    for(let k=j;k<list.length;k++){let q=list[k];if(!['let','set','ret'].includes(q.k))break;let z=rewrite(q.x);if(!z)break;group.push({q,z});count+=1+z.cost;if(q.k==='ret')break}
-   if(group.length){tick(count);for(const {q,z}of group){e(z.x);if(q.k==='ret'){flush();emit(0x0f)}else {remember(q,z.x);set(q.idx)}}j+=group.length-1;continue}
+   if(group.length){tick(count);for(const {q,z}of group){e(z.x);if(q.k==='ret'){finish()}else {remember(q,z.x);set(q.idx)}}j+=group.length-1;continue}
   }
   tick();switch(s.k){
   case'let':case'set':e(s.x);remember(s);set(s.idx);break;
   case'astore':{const off=addr(s);e(s.x);emit(0x36,2,...u(off));break}
   case'drop':e(s.x);emit(0x1a);break;
-  case'ret':e(s.x);flush();emit(0x0f);break;
+  case'ret':e(s.x);finish();break;
   case'out':if(s.x.k==='str'){let bytes=[...enc.encode(s.x.v)];if(offset+bytes.length>(ast.cells<=10000?65536:ast.cells*4+65536))throw new TrashError(null,'Строки не помещаются в память');icon(offset);icon(bytes.length);call(1);data.push([0,0x41,...signed(offset),0x0b,...u(bytes.length),...bytes]);offset+=bytes.length}else{e(s.x);call(0)}break;
   case'if':branch(s);break;
   case'loop':{let n=f.locals.size+s.id;
@@ -837,6 +839,7 @@ function generate(ast,genOptions={}){
     if(n>128)return -1
    }return n
   }
+  if(options.profile&&!isRun){icon(fnIdx.get(f.name)-start);call(trace)}
   if(direct(f))emit(0x23,1,0x24,0);
   if(small.has(f.name)){
    f.params.forEach((_,i)=>get(i));
@@ -865,11 +868,12 @@ function generate(ast,genOptions={}){
  }
  const fuelBody=[0,...tickOps,0x0b],bodies=[fn(ast.run,true),...ast.functions.map(f=>fn(f,false)),...(fuelMode==='call'?[[...u(fuelBody.length),...fuelBody]]:[])],imports=vec([[...str('trash'),...str('number'),0,0],[...str('trash'),...str('text'),0,1],
   ...deps.map(f=>[...str('link'),...str(f.name),0,...u(signature(f))]),
+  ...(options.profile?[[...str('trash'),...str('trace'),0,0]]:[]),
   ...(options.project?[[...str('trash'),...str('fuel'),3,0x7f,1]]:[])]);
  const signatures=[2,...fnTypes,...(fuelMode==='call'?[2]:[])];
  const globals=options.project?[]:[[0x7f,1,0x41,0,0x0b]];
  const entries=[ast.run,...ast.functions],exportIds=entries.map((_,i)=>i+start);
- const exports=[[...str('run'),0,2],[...str('memory'),2,0],[...str('__fuel'),3,0]];
+ const exports=[[...str('run'),0,...u(start)],[...str('memory'),2,0],[...str('__fuel'),3,0]];
  if(options.autoFuel){
   // External calls receive fresh fuel. Internal calls always address the
   // original functions, so recursion cannot reset the counter.

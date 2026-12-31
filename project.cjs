@@ -1,6 +1,7 @@
 #!/usr/bin/env node
 'use strict';
 const fs=require('node:fs'),path=require('node:path'),T=require('./compiler');
+const {profile}=require('./profile.cjs');
 const {Suite}=require('./regression.cjs');
 const crypto=require('node:crypto');
 const digest=v=>crypto.createHash('sha256').update(v).digest('hex');
@@ -170,7 +171,9 @@ class Project{
   sources.set(mod,source);
   return this.build(this.#spec,sources)
  }
- runtime(maxSteps=50000){
+ profile(test){return profile(this,(n,profiler)=>this.#runtime(n,profiler),test)}
+ runtime(maxSteps=50000){return this.#runtime(maxSteps)}
+ #runtime(maxSteps,profiler){
   if(!Number.isInteger(maxSteps)||maxSteps<1||maxSteps>50000)fail('Expected 1..50000 steps');
   if(!this.#spec)fail('Build a project first');
   const items=this.#items,entry=this.#spec.entry,instances=new Map();
@@ -189,7 +192,13 @@ class Project{
     if(p<0||n<0||n>65536||p+n>ex.memory.buffer.byteLength)fail('Invalid string');
     push(Buffer.from(ex.memory.buffer,p,n).toString('utf8'))
    };
-   const ex=new WebAssembly.Instance(item.module,{link:imports,trash:{fuel,number:push,text}}).exports;
+   let mod=item.module;
+   const trash={fuel,number:push,text};
+   if(profiler){
+    mod=new WebAssembly.Module(T.compile(item.source,{project:true,links:item.links,skipCompact:true,profile:true}).bytes);
+    trash.trace=profiler.bind(name,item.functions,fuel)
+   }
+   const ex=new WebAssembly.Instance(mod,{link:imports,trash}).exports;
    instances.set(name,ex);return ex
   }
   return {call(qualified=entry,...args){
@@ -207,6 +216,7 @@ class Project{
  request(q){
   if(!record(q))fail('Expected a request object');
   switch(q.op){
+   case 'profile':return this.profile(q.test);
    case 'check':return this.check(q.test,q.save===true);
    case 'replay':return this.replay();
    case 'get':return {source:this.get(q.fn)};
