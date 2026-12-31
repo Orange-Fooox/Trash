@@ -1,0 +1,149 @@
+# Trash Browser HTML layout engine. Input/output are Unicode scalar cells.
+# Records: x column, y line, text offset, length, style, scale, href offset, href length.
+@src[262144];
+@words[262144];
+@records[160000];
+@s[32];
+$lower(c){?c>=65&&c<=90{^c+32}^c}
+$ws(c){^c==32||c==10||c==13||c==9||c==12}
+$name(c){@z=0;z=lower(c);^z>=97&&z<=122||z>=48&&z<=57||z==45||z==95||z==58}
+$hash(b,e){@h=0;@j=0;h=0;j=b;&j<e{h=(31*h+lower(src[j]))%1000003;j++}^h}
+$endline(){?s[1]>0{s[2]=s[2]+s[11];s[1]=0};s[11]=1;s[13]=0;^0}
+$newline(){?s[1]>0{endline()}:{s[2]=s[2]+1;s[13]=0};^0}
+$block(){endline();?s[2]>0&&s[20]!=s[2]{s[20]=s[2];s[2]=s[2]+1};^0}
+$style(){^s[7]+2*s[8]+4*s[9]+8*(s[10]>1)}
+$record(a,n){@b=0;
+ ?s[3]>=20000{ s[19]=1;^0 }
+ b=s[3]*8; records[b]=s[1];records[b+1]=s[2];records[b+2]=a;records[b+3]=n;
+ records[b+4]=style();records[b+5]=s[10];records[b+6]=s[5];records[b+7]=s[6];s[3]=s[3]+1;
+ s[1]=s[1]+n*s[10];?s[11]<s[10]{s[11]=s[10]};^1
+}
+$flush(){@a=0;@n=0;@sc=0;@gap=0;@cap=0;@take=0;
+ a=s[12];n=s[0]-a;?n==0{^0}
+ sc=s[10];gap=s[13];?s[1]==0{gap=0}
+ ?s[1]>0&&s[1]+gap+n*sc>s[4]{endline();gap=0}
+ s[1]=s[1]+gap;s[13]=0;
+ &n>0&&s[19]==0{
+  cap=(s[4]-s[1])/sc;
+  ?cap<=0{endline();cap=s[4]/sc}
+  take=n;?take>cap{take=cap}
+  record(a,take);a+=take;n-=take;
+  ?n>0{endline()}
+ }
+ s[12]=s[0];^0
+}
+$put(c){?s[0]>=262144{s[19]=1;^0}words[s[0]]=c;s[0]=s[0]+1;^1}
+$hex(c){@v=0;v=lower(c);?v>=48&&v<=57{^v-48}?v>=97&&v<=102{^v-87}^-1}
+$entity(i,n){@j=0;@h=0;@v=0;@p=0;@base=0;@d=0;
+ s[16]=1;j=i+1;&j<n&&j<i+14&&src[j]!=59&&src[j]!=60&&!ws(src[j]){j++}
+ ?j>=n||src[j]!=59{^38}
+ h=hash(i+1,j);v=0;
+ ?src[i+1]==35{
+  p=i+2;base=10;?p<j&&lower(src[p])==120{base=16;p++}
+  ?p>=j{^38}
+  &p<j{ d=hex(src[p]);?d<0||d>=base||v>1114111{^38};v=v*base+d;p++ }
+  ?v==0||v>1114111||v>=55296&&v<=57343{v=65533}
+ }:{
+  ?h==96708{v=38}; # amp
+  ?h==3464{v=60}; # lt
+  ?h==3309{v=62}; # gt
+  ?h==482368{v=34}; # quot
+  ?h==906{v=39}; # apos
+  ?h==374856{v=160}; # nbsp
+  ?h==0{v=0}
+ }
+ ?v==0{^38};s[16]=j-i+1;^v
+}
+$skipcomment(i,n){@j=0;
+ j=i+4;&j+2<n{?src[j]==45&&src[j+1]==45&&src[j+2]==62{^j+3}j++}^n
+}
+$blocktag(h){^h==112||h==99473||h==141210||h==666967||h==687178||h==96677||h==343792||h==108835||h==111329||h==96834||h==3735||h==3549||h==3453||h==115460||h==3710||h==148987}
+$tag(i,n){@j=0;@closing=0;@b=0;@h=0;@href=0;@hrefn=0;@alt=0;@altn=0;@quote=0;@ab=0;@ah=0;@vb=0;@ve=0;@k=0;
+ j=i+1;closing=0;?j<n&&src[j]==47{closing=1;j++}
+ ?j<n&&src[j]==33{?j+2<n&&src[j+1]==45&&src[j+2]==45{^skipcomment(i,n)}}
+ b=j;&j<n&&name(src[j]){j++}
+ ?j==b{
+  &j<n&&src[j]!=62{j++}
+  ?j<n{j++};^j
+ }
+ h=hash(b,j);href=0;hrefn=0;alt=0;altn=0;quote=0;
+ &j<n&&src[j]!=62{
+  &j<n&&(ws(src[j])||src[j]==47){j++}
+  ?j<n&&src[j]!=62{
+  ab=j;&j<n&&name(src[j]){j++}
+  ?j==ab{j++}:{
+   ah=hash(ab,j);&j<n&&ws(src[j]){j++}
+   ?j<n&&src[j]==61{
+    j++;&j<n&&ws(src[j]){j++}
+    vb=j;ve=j;
+    ?j<n&&(src[j]==34||src[j]==39){
+     quote=src[j];j++;vb=j;&j<n&&src[j]!=quote{j++};ve=j;?j<n{j++}
+    }:{
+     vb=j;&j<n&&!ws(src[j])&&src[j]!=62{j++};ve=j
+    }
+    ?ah==211042{href=vb;hrefn=ve-vb}
+    ?ah==96681{alt=vb;altn=ve-vb}
+   }
+  }
+  }
+ }
+ ?j<n{j++}
+ ?s[14]!=0{
+  ?closing&&h==s[14]{s[14]=0}
+  ^j
+ }
+ ?h==271450||h==780074{?closing==0{s[14]=h}^j}
+ ?h==198423{ s[15]=1-closing;^j}
+ ?h==371086{?closing{s[18]=i-s[17];s[21]=0}:{s[17]=j;s[21]=1};^j}
+ ?s[15]||s[21]{^j}
+ flush();
+ ?h>=3273&&h<=3278{
+  block();?closing{s[10]=1;s[7]=0}:{s[10]=1+(h<=3274);s[7]=1}
+  ^j
+ }
+ ?h==3152{newline();^j}
+ ?h==3338{block();^j}
+ ?blocktag(h){block()}
+ ?h==3453&&closing==0{put(8226);flush();s[13]=1}
+ ?h==97{?closing{s[5]=0;s[6]=0}:{s[5]=href;s[6]=hrefn}}
+ ?h==98||h==976953{s[7]=1-closing}
+ ?h==105||h==3240{s[8]=1-closing}
+ ?h==59172||h==111267{s[9]=1-closing;?h==111267{block();s[22]=1-closing}}
+ ?h==3696||h==3700{s[13]=1}
+ ?h==104387&&altn>0{
+  k=alt;
+  &k<alt+altn{?ws(src[k]){flush();s[13]=1}:{put(src[k])};k++}
+  flush()
+ }
+ ^j
+}
+$layout(n,cols){@k=0;@i=0;@c=0;@next=0;@len=0;@r=0;
+ ?n<0||n>262144||cols<16||cols>512{^-1}
+ k=0;~32{s[k]=0;k++}
+ s[4]=cols;s[10]=1;s[11]=1;
+ i=0;
+ &i<n&&s[19]==0{
+  c=src[i];
+  ?c==60{
+   ?s[14]!=0{
+    r=i+2;?i+1<n&&src[i+1]==47{ &r<n&&name(src[r]){r++};?hash(i+2,r)==s[14]{next=tag(i,n);i=next}:{i++} }:{i++}
+   }:{next=tag(i,n);?next<=i{next=i+1};i=next}
+  }:{
+   ?s[14]==0&&s[15]==0&&s[21]==0{
+    len=1;
+    ?c==38{c=entity(i,n);len=s[16]}
+    ?ws(c)||c==160{
+      flush();?s[22]&&c==10{newline()}:{
+       ?s[22]&&c==32{s[1]=s[1]+1;?s[1]>=s[4]{endline()}}:{s[13]=1}
+      }
+    }:{put(c)}
+    i+=len
+   }:{i++}
+  }
+ }
+ flush();endline();^s[3]
+}
+$height(){^s[2]+1}
+$title_start(){^s[17]}
+$title_len(){^s[18]}
+$truncated(){^s[19]}
