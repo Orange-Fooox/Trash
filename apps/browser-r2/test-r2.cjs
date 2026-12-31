@@ -1,0 +1,32 @@
+'use strict';
+const A=require('node:assert/strict'),http=require('node:http'),{performance}=require('node:perf_hooks'),{makeSession,prepare}=require('./browser.cjs'),{makeEngine}=require('./engine.cjs'),{parseHTML,gather,flatten}=require('./dom.cjs'),{createRealm}=require('./realm.cjs');
+(async()=>{
+ let count=0;const ok=(name,f)=>{f();count++;console.log('PASS',name)};
+ const html='<html><head><title>Stage two</title><style>body{background-color:#edf3ff} .message{color:#f00;font-size:28px} p .strong{font-weight:bold} #hidden{display:none}.message{color:blue!important}</style></head><body><p><span class="message strong" style="color:green">Text</span></p><p id="hidden">Hidden</p><button id="action">Change</button><p id="out">Before</p><script>document.querySelector("#out").textContent="Ready";document.getElementById("action").onclick=()=>{document.getElementById("out").textContent="After";document.getElementById("out").style.color="#ff00ff";const a=document.createElement("span");a.textContent="New";document.body.appendChild(a)}</script></body></html>';
+ let render=await makeEngine(),root=parseHTML(html),g=gather(root),f=flatten(root,g.styles.map(x=>x.inline),g.title),r=render(f.html,60);
+ ok('CSS background',()=>A.equal(f.background,0xedf3ff));
+ ok('CSS important, cascade and sizing',()=>{let q=r.runs.find(x=>x.text==='Text');A.equal(q.fg,0x0000ff);A.equal(q.scale,2);A.equal(q.style&1,1)});
+ ok('CSS display none',()=>A(!r.runs.some(x=>x.text==='Hidden')));
+ const local=await makeSession(undefined,async url=>({url,html}));let v=await local.command({cmd:'new'});v=await local.command({cmd:'navigate',id:v.id,value:'https://example.org/fixture'});
+ ok('inline JS changed DOM before render',()=>A(v.js&&v.runs.some(x=>x.text==='Ready')));
+ let node=v.runs.find(x=>x.text==='Change').node;v=await local.command({cmd:'click',id:v.id,node});
+ ok('real click handler changes rendered DOM and CSS',()=>{A(v.runs.some(x=>x.text==='After'&&x.fg===0xff00ff));A(v.runs.some(x=>x.text==='New'))});
+ await local.command({cmd:'close',id:v.id});
+ const safe=await createRealm(parseHTML('<title>Safe</title><p id="out">x</p>'),'https://example.org',['document.getElementById("out").textContent=[typeof process,typeof require,typeof fetch,typeof XMLHttpRequest].join(",")']);
+ let safeText=flatten(safe.initial.root,[],safe.initial.title).html;
+ ok('guest cannot access Node or network APIs',()=>A(safeText.includes('undefined,undefined,undefined,undefined')));
+ safe.close();
+ let start=performance.now();const stuck=await createRealm(parseHTML('<title>Interrupt</title><p>Still here</p>'),'https://example.org',['while(true){}']);
+ ok('infinite loop interrupted, document survives',()=>{A(stuck.errors.length);A(performance.now()-start<1000);A(flatten(stuck.initial.root,[],stuck.initial.title).html.includes('Still here'))});stuck.close();
+ let requests=[];
+ const server=http.createServer((q,res)=>{requests.push(q.url);if(q.url==='/style.css'){res.writeHead(200,{'Content-Type':'text/css'});res.end('#external{color:#883399}');return}if(q.url==='/page.js'){res.writeHead(200,{'Content-Type':'application/javascript'});res.end('document.getElementById("external").textContent="External";');return}res.writeHead(200,{'Content-Type':'text/html; charset=utf-8'});res.end('<title>HTTP example</title><link rel="stylesheet" href="/style.css"><link rel="stylesheet" href="https://invalid.example/no.css"><p id="external">Before</p><script src="/page.js"></script><a href="/other">Next</a>')});
+ await new Promise((res,rej)=>{server.once('error',rej);server.listen(0,'127.0.0.1',res)});
+ try{const s=await makeSession();let v=await s.command({cmd:'new'});v=await s.command({cmd:'navigate',id:v.id,value:'http://127.0.0.1:'+server.address().port+'/page'});
+ ok('live same-origin external CSS and JS',()=>{A(v.js);A(v.runs.some(x=>x.text==='External'&&x.fg===0x883399));A(requests.includes('/style.css')&&requests.includes('/page.js'))});
+ ok('cross-origin asset is explicitly skipped',()=>A(v.jsErrors.some(x=>x.includes('Cross-origin'))));
+ v=await s.command({cmd:'link',id:v.id,value:'/other'});ok('ordinary links still navigate',()=>A(v.url.endsWith('/other')));
+ v=await s.command({cmd:'back',id:v.id});ok('history retains last rendered DOM',()=>A(v.runs.some(x=>x.text==='External')));
+ await s.command({cmd:'close',id:v.id});
+ }finally{server.close()}
+ console.log('R2 PASS',count);
+})().catch(e=>{console.error(e.stack);process.exit(1)});
