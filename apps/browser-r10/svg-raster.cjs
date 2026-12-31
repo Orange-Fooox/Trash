@@ -1,0 +1,13 @@
+'use strict';
+const fs=require('node:fs'),{initWasm,Resvg}=require('@resvg/resvg-wasm');
+const {escape}=require('./dom.cjs');
+let ready;
+const allowed=new Set('svg g path rect circle ellipse line polyline polygon defs lineargradient radialgradient stop clippath use symbol title desc'.split(' '));
+const camel={viewbox:'viewBox',preserveaspectratio:'preserveAspectRatio',gradientunits:'gradientUnits',gradienttransform:'gradientTransform',spreadmethod:'spreadMethod',clippathunits:'clipPathUnits'};
+const tags={lineargradient:'linearGradient',radialgradient:'radialGradient',clippath:'clipPath'};
+function inlineSVG(node){let count=0;function write(n){if(++count>400)throw Error('SVG node budget');if(n.tag==='#text')return escape(n.text||'');if(!allowed.has(n.tag))return '';let attrs=[];for(const [k,v] of Object.entries(n.attrs)){if(k.startsWith('on')||k==='style'&&/@import|expression/i.test(v))continue;if(k==='href'||k==='xlink:href'){if(!/^#[\w:.-]+$/.test(v))continue}if(k==='xmlns'||k==='xmlns:xlink')continue;attrs.push((camel[k]||k)+'="'+escape(v)+'"')}if(n.tag==='svg')attrs.push('xmlns="http://www.w3.org/2000/svg"','xmlns:xlink="http://www.w3.org/1999/xlink"');let tag=tags[n.tag]||n.tag;return '<'+tag+' '+attrs.join(' ')+'>'+n.children.map(write).join('')+'</'+tag+'>'}return write(node)}
+async function rasterSVG(source){source=String(source);if(source.length>65536||!/<svg\b/i.test(source)||/(?:<!DOCTYPE|<!ENTITY|<script\b|<foreignObject\b|<image\b|<filter\b|@import)/i.test(source)||(source.match(/</g)||[]).length>800)throw Error('Unsupported or complex SVG');for(const m of source.matchAll(/(?:xlink:)?href\s*=\s*["']([^"']*)["']/gi))if(!/^#[\w:.-]+$/.test(m[1]))throw Error('External SVG reference');for(const m of source.matchAll(/url\s*\(\s*([^)]*)\)/gi))if(!/^['"]?#[\w:.-]+['"]?$/.test(m[1].trim()))throw Error('External SVG url');
+ const root=/<svg\b([^>]*)>/i.exec(source)?.[1]||'',attr=k=>new RegExp('\\b'+k+'\\s*=\\s*["\']([^"\']+)["\']','i').exec(root)?.[1],vb=(attr('viewBox')||'').trim().split(/[ ,]+/).map(Number);let w=parseFloat(attr('width')),h=parseFloat(attr('height'));if(!(w>0&&h>0)&&vb.length===4){w=vb[2];h=vb[3]}if(!(w>0&&h>0))throw Error('Missing SVG dimensions');if(w/h>40||h/w>40||w>100000||h>100000)throw Error('SVG dimensions limit');const scale=Math.min(1,640/Math.max(w,h)),tw=Math.max(1,Math.round(w*scale));
+ await (ready??=initWasm(fs.readFileSync(require.resolve('@resvg/resvg-wasm/index_bg.wasm'))));let v,q;try{v=new Resvg(source,{fitTo:{mode:'width',value:tw}});q=v.render();if(q.width*q.height>1000000)throw Error('Rendered SVG limit');return {bytes:Buffer.from(q.asPng()),width:q.width,height:q.height,mime:'image/png'}}finally{q?.free();v?.free()}
+}
+module.exports={inlineSVG,rasterSVG};
