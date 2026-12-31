@@ -4,6 +4,7 @@ const assert=require('node:assert/strict');
 const {execFileSync}=require('node:child_process');
 const {reference}=require('../../examples/native-world/reference.cjs');
 const {build}=require('../../examples/native-world/build.cjs');
+const {inspect}=require('../../examples/native-world/inspect.cjs');
 async function main() {
   const oracle=await reference(true);
   assert.deepEqual(oracle.hits,[16643,12257,8694,6842]);
@@ -32,6 +33,26 @@ async function main() {
         offset+=record.length;
       }
       assert.equal(offset,data.length);
+      if(format==='linux') {
+        const html=path.join(dir,'world.html');
+        await inspect(dest,html);
+        const doc=fs.readFileSync(html,'utf8');
+        const runs=Buffer.from(doc.match(/atob\('([A-Za-z0-9+/=]+)'\)/)[1],'base64');
+        let count=0;
+        const last=data.length-4*1048576;
+        for(let i=0;i<runs.length;i+=2) {
+          for(let n=0;n<runs[i];n++) {
+            assert.equal(runs[i+1],data.readInt32LE(last+4*count++));
+          }
+        }
+        assert.equal(count,1048576);
+        const fd=fs.openSync(dest,'r+');
+        try {fs.writeSync(fd,Buffer.from([data[0]^1]),0,1,0)}
+        finally {fs.closeSync(fd)}
+        await assert.rejects(inspect(dest,html+'.invalid'),/mismatch/);
+        assert(!fs.existsSync(html+'.invalid'));
+        console.log('PASS viewer matches all 1048576 blocks and rejects a modified trace');
+      }
       console.log('PASS',format,oracle.calls,'calls with exact fuel and results, 5 array snapshots,',offset,'bytes');
     }
   } finally {fs.rmSync(dir,{recursive:true,force:true})}

@@ -1,0 +1,115 @@
+<!doctype html>
+<html lang="ru">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Trash r46 · Разрез мира</title>
+<style>
+*{box-sizing:border-box}body{margin:0;background:#132124;color:#f6f4e8;font:16px/1.4 system-ui,sans-serif}
+main{margin:auto;max-width:1200px;padding:26px 5% 36px}
+header,footer,.bar,.tools,.counts,.tools label{display:flex;align-items:center;justify-content:space-between;gap:12px}
+header,footer,.bar{font:13px/1.5 ui-monospace,monospace;letter-spacing:.035em}
+header{border-bottom:1px solid #425156;padding-bottom:15px}
+header b{color:#ffc364;letter-spacing:.13em;font-size:16px}
+header span,footer,.bar span{color:#b1c6c1}
+h1{font-size:clamp(32px,4.5vw,56px);letter-spacing:-.045em;font-weight:640;margin:22px 0 2px;line-height:1.1}
+.bar{flex-wrap:wrap;gap:2px 14px;margin-top:8px}
+canvas{display:block;width:100%;aspect-ratio:2048/1408;margin:0 auto;max-height:65vh;object-fit:contain}
+.tools{padding:7px 0 18px;border-bottom:1px solid #425156}
+.tools label{flex:1;white-space:nowrap;font-weight:550;gap:16px}
+input{width:100%;min-width:60px;cursor:ew-resize;accent-color:#ffc364;height:32px}
+output{color:#ffc364;font:600 16px monospace;min-width:4.4em;text-align:right}
+button{border:1px solid #5d7776;color:inherit;background:none;font:inherit;border-radius:6px;padding:9px 16px;cursor:pointer}
+button:hover{background:#2a3a3f}button:focus-visible,input:focus-visible{outline:3px solid #ffc364}
+.counts{margin:16px 0 24px;display:grid;grid-template-columns:repeat(6,1fr)}
+.counts div{color:#b1c6c1;font-size:13px;white-space:nowrap}
+.counts b{display:block;color:#f6f4e8;font:500 clamp(16px,2vw,22px) ui-monospace,monospace;margin-top:5px}
+i{display:inline-block;width:9px;height:9px;margin-right:7px}
+footer{border-top:1px solid #425156;padding-top:14px;flex-wrap:wrap;font-size:12px}
+@media(max-width:700px){main{padding:20px 16px}.bar,header,footer{font-size:11px}.tools{flex-wrap:wrap;gap:8px}.tools label{flex:100%;gap:8px}button{flex:1;padding:8px}canvas{margin:20px auto}.counts{grid-template-columns:repeat(3,1fr);row-gap:18px}}
+</style>
+<main>
+<header><b>TRASH / r46</b><span>x64 · SEED 92417</span></header>
+<h1>Разрез мира</h1>
+<div class="bar"><span>128 × 128 × 64 · 1 048 576 блоков</span><span>Данные x64 совпали с WASM</span></div>
+<canvas id="map" width="2048" height="1408" aria-label="Изометрическая проекция мира. Ползунок срезает верхние слои."></canvas>
+<section class="tools">
+<label>Высота среза<input id="level" type="range" min="0" max="63" value="63"><output id="at" for="level"></output></label>
+<button type="button" id="turn">Повернуть ↻</button>
+<button type="button" id="reset">Сбросить</button>
+</section>
+<div class="bar"><span>Блоки от основания до среза включительно</span></div>
+<div class="counts" id="counts"></div>
+<footer><span>100 000 агентов · Столкновения за 4 такта<br>/*CONTACTS*/</span><span>Состояние · /*CHECKSUM*/</span></footer>
+</main>
+<script>
+'use strict';
+const packed=atob('/*BLOCK_RUNS*/'),vox=new Uint8Array(1048576);
+let n=0;
+for(let i=0;i<packed.length;i+=2) {
+  const end=n+packed.charCodeAt(i);vox.fill(packed.charCodeAt(i+1),n,end);n=end;
+}
+if(n!==vox.length) throw Error('Неверный объём мира');
+const colors=['#799494','#7f817b','#c99363','#90b962','#369ab7','#eaeede'];
+const labels=['Воздух','Камень','Почва','Трава','Вода','Снег'];
+const counts=document.querySelector('#counts');
+const nums=labels.map((label,i)=>{
+  const box=document.createElement('div'),swatch=document.createElement('i'),number=document.createElement('b');
+  swatch.style.background=colors[i];box.append(swatch,label,number);counts.append(box);return number;
+});
+const ctx=document.querySelector('#map').getContext('2d');
+const level=document.querySelector('#level');
+const heights=new Int16Array(16384),idx=new Int32Array(16384);
+let orientation=0;
+function draw(){
+  const cap=Number(level.value),totals=[0,0,0,0,0,0];
+  document.querySelector('#at').textContent=cap+' / 63';
+  ctx.clearRect(0,0,2048,1408);
+  let ceiling=0;
+  for(let v=0;v<128;v++) for(let u=0;u<128;u++){
+    let x=u,z=v;
+    for(let r=0;r<orientation;r++) [x,z]=[z,127-x];
+    const i=v*128+u,base=idx[i]=(z*128+x)*64;
+    let h=cap;
+    while(h>=0&&!vox[base+h])h--;
+    heights[i]=h;ceiling=Math.max(ceiling,6*h-4*(u+v));
+    for(let y=0;y<=cap;y++) totals[vox[base+y]]++;
+  }
+  totals.forEach((q,i)=>nums[i].textContent=q.toLocaleString('ru-RU'));
+  const origin=Math.floor((1408-1030+ceiling)/2);
+  // Integer scanlines avoid antialias gaps between neighboring voxel faces.
+  for(let v=0;v<128;v++) for(let u=0;u<128;u++){
+    const i=v*128+u,base=idx[i],h=heights[i];
+    if(h<0) continue;
+    const x=1024+8*(u-v),y=origin+4*(u+v)-6*h;
+    const east=u<127?heights[i+1]:-1,south=v<127?heights[i+128]:-1;
+    const id=vox[base+h],shade=(u*13+v*7+u*v)%7-3;
+    let light=1+shade*.012;
+    if(id===4) {
+      let depth=0;while(depth<h&&vox[base+h-depth]===4)depth++;
+      light*=1-Math.min(.55,depth*.027);
+    }
+    const color=parseInt(colors[id].slice(1),16);
+    ctx.fillStyle='rgb('+[color>>16,(color>>8)&255,color&255].map(n=>Math.round(n*light)).join(',')+')';
+    for(let j=0;j<4;j++) {
+      ctx.fillRect(x+2*j,y+j,2,8-j*2);
+      ctx.fillRect(x-2*j-2,y+j,2,8-j*2);
+    }
+    for(let side=0;side<2;side++){
+      const lower=side?east:south;
+      for(let k=h;k>lower;k--){
+        const top=y+8+(h-k)*6;
+        ctx.fillStyle=colors[vox[base+k]];
+        for(let j=0;j<4;j++) ctx.fillRect(side?x+2*j:x-2*j-2,top-j,2,6);
+        ctx.fillStyle=side?'rgba(1,20,27,.42)':'rgba(9,23,25,.17)';
+        for(let j=0;j<4;j++) ctx.fillRect(side?x+2*j:x-2*j-2,top-j,2,6);
+      }
+    }
+  }
+}
+let pending=0;
+level.oninput=()=>{cancelAnimationFrame(pending);pending=requestAnimationFrame(draw)};
+document.querySelector('#turn').onclick=()=>{orientation=(orientation+1)%4;draw()};
+document.querySelector('#reset').onclick=()=>{orientation=0;level.value=63;draw()};
+draw();
+</script>
+</html>
