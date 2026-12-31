@@ -16,15 +16,15 @@ const {runtime,target}=require('./project-runtime.cjs');
 function read(file){
  const root=path.dirname(fs.realpathSync(file)),spec=JSON.parse(fs.readFileSync(file,'utf8'));
  if(!record(spec?.modules))fail('Expected modules');
- const sources=new Map();
+ const sources=new Map(),paths=new Map();
  for(const [name,m] of Object.entries(spec.modules)){
   if(typeof m?.file!=='string'||path.isAbsolute(m.file)||!m.file.endsWith('.trash'))fail('Relative .trash file required');
   const src=fs.realpathSync(path.resolve(root,m.file)),rel=path.relative(root,src),st=fs.statSync(src);
   if(!src.endsWith('.trash')||rel.startsWith('..'+path.sep)||path.isAbsolute(rel)||
      !st.isFile()||st.size>160000)fail('Invalid module path or size: '+name);
-  sources.set(name,fs.readFileSync(src,'utf8'))
+  paths.set(name,src);sources.set(name,fs.readFileSync(src,'utf8'))
  }
- return {spec,sources}
+ return {spec,sources,paths}
 }
 function definition(item,name){
  const span=item.functions.get(name)?.span;
@@ -63,8 +63,32 @@ class Project{
  constructor({cases}={}){this.#suite=new Suite(cases)}
  check(test,remember=false){return this.#suite.check(this,test,remember)}
  replay(){return this.#suite.replay(this)}
- // Only the export command reads the disk cache. A runtime always runs
- // code freshly compiled from the sources in its own Project.
+ // File writes are opt-in and limited to one atomic replacement.
+ static apply(file,request,cases){
+  if(!['patch','tune'].includes(request?.op))fail('Expected patch or tune');
+  const {spec,sources,paths}=read(file),project=new Project({cases});
+  project.build(spec,sources);
+  const report=project.request(request);
+  if(!report.applied)return {...report,written:false};
+  const changed=[...sources.keys()].filter(name=>sources.get(name)!==project.#item(name).source);
+  if(!changed.length)return {...report,written:false};
+  if(changed.length!==1)fail('Disk apply requires a single changed source file');
+  const name=changed[0],dest=paths.get(name);
+  if([...paths.values()].filter(f=>f===dest).length!==1)fail('Multiple modules refer to the same file');
+  const lock=dest+'.lock',tmp=dest+'.'+crypto.randomUUID()+'.tmp',fd=fs.openSync(lock,'wx');
+  try{
+   const mode=fs.statSync(dest).mode&0o777;
+   fs.writeFileSync(tmp,project.#item(name).source,{flag:'wx',mode});
+   fs.chmodSync(tmp,mode);
+   const current=read(file);
+   if(JSON.stringify(current.spec)!==JSON.stringify(spec)||[...sources].some(([k,s])=>
+      current.sources.get(k)!==s||current.paths.get(k)!==paths.get(k)))fail('Project changed, retry');
+   project.#suite.assertCurrent();
+   fs.renameSync(tmp,dest);
+   return {...report,written:true,module:name}
+  }finally{fs.closeSync(fd);fs.rmSync(lock,{force:true});fs.rmSync(tmp,{force:true})}
+ }
+ // Only the export command reads the disk cache.
  static emit(file,out){
   if(typeof out!=='string'||!out)fail('Expected an output directory');
   const {spec,sources}=read(file),project=new Project();
@@ -184,6 +208,7 @@ class Project{
   return report
  }
  edit(qualified,from,to){
+  this.#suite.assertCurrent();
   if(this.#suite.size)return this.patch([{fn:qualified,from,to}]);
   return this.#edit(qualified,from,to)
  }
@@ -268,7 +293,17 @@ class Project{
    case 'replay':return this.replay();
    case 'get':return {source:this.get(q.fn)};
    case 'edit':return this.edit(q.fn,q.from,q.to);
-   case 'run':return this.runtime().call(q.fn,...(q.args??[]));
+   case 'run':{
+    const fn=q.fn===undefined?this.#spec.entry:q.fn,args=q.args??[];
+    try{return this.runtime().call(fn,...args)}
+    catch(e){
+     if(e instanceof WebAssembly.RuntimeError||/^(Step limit:|Output limit$)/.test(e.message)){
+      const {testId}=this.check({calls:[{fn,args}]});
+      e.testId=testId
+     }
+     throw e
+    }
+   }
    default:fail('Unknown project operation')
   }
  }
@@ -280,10 +315,25 @@ if(require.main===module){
  try{
   if(process.argv[3]==='--out'){print(Project.emit(file,process.argv[4]));return}
   const flag=process.argv.indexOf('--cases',4);
-  if(flag>=0&&(process.argv[3]!=='--stdio'||!process.argv[flag+1]))fail('Expected --stdio --cases tests.json');
-  const project=new Project({cases:flag<0?undefined:process.argv[flag+1]});
+  const mode=process.argv[3],cases=flag<0?undefined:process.argv[flag+1];
+  if(flag>=0&&(!['--stdio','--apply','--replay'].includes(mode)||!cases))fail('Expected --cases tests.json');
+  if(mode==='--apply'){
+   const request=JSON.parse(fs.readFileSync(process.argv[4],'utf8'));
+   const result=Project.apply(file,request,cases);
+   print(result);
+   if(request.op==='patch'&&!result.applied)process.exitCode=1;
+   return
+  }
+  const project=new Project({cases});
   const report=project.load(file);
-  if(process.argv[3]==='--stdio'){
+  if(mode==='--replay'){
+   const result=project.replay();
+   if(!result.total)fail('No tests to replay');
+   print(result);
+   if(!result.ok)process.exitCode=1;
+   return
+  }
+  if(mode==='--stdio'){
    print(report);
    const lines=require('node:readline').createInterface({input:process.stdin,crlfDelay:Infinity});
    (async()=>{
@@ -292,7 +342,7 @@ if(require.main===module){
      for await(const line of lines){
       let reply;
       try{reply=await project.request(JSON.parse(line))}
-      catch(e){reply={error:e.message,line:e.line,column:e.column}}
+      catch(e){reply={error:e.message,line:e.line,column:e.column,testId:e.testId}}
       if(counter){
        try{
         const {counts:[input,output]}=await counter.count([line,JSON.stringify(reply)]);

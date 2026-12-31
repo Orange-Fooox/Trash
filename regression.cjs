@@ -115,6 +115,7 @@ class Suite {
     return key;
   }
   check(project, raw, remember = false) {
+    this.assertCurrent();
     const test = normalize(raw), result = run(project,test);
     // Do not turn typos in the request into regression tests.
     if (!result.ok && !result.trap && !result.actual) throw Error(result.error);
@@ -122,8 +123,11 @@ class Suite {
     if (!result.ok) test.calls.length = result.index + 1;
     return {...result,testId:this.#save(test),tests:this.size};
   }
-  replay(project) {
+  assertCurrent() {
     if (this.#file && load(this.#file) !== this.#version) throw Error('Test file changed, reload before replay');
+  }
+  replay(project) {
+    this.assertCurrent();
     let passed = 0;
     for (const [testId,test] of this.#tests) {
       const result = run(project,test);

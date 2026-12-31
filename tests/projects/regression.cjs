@@ -35,7 +35,8 @@ try {
   assert.equal(broken.check({calls:[{fn:'bag.get'}]}).trap,true);
   assert.equal(load(source).replay().passed,4);
   assert.equal(load(source.replace('>a[0]','>0')).replay().ok,false);
-  assert.throws(()=>fixed.check({calls:[]}),/calls/);
+  assert.throws(()=>fixed.check({calls:[]}),/changed/);
+  assert.throws(()=>load(source).check({calls:[]}),/calls/);
   fs.writeFileSync(cases,'{}');
   assert.throws(()=>load(source),/test file/);
   console.log('PASS persistent failures, trap capture, replay after repair, dedup, signed zero, stale writer and bad input');
