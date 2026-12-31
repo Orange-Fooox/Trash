@@ -1,0 +1,14 @@
+'use strict';const assert=require('node:assert/strict'),{makeSession}=require('./browser.cjs'),{makeEngine}=require('./engine.cjs'),{parseHTML,gather,visit}=require('./dom.cjs'),{layoutDocument}=require('./layout.cjs');
+(async()=>{
+ const html='<html><head><style>html,body{margin:0;padding:0}#target{box-sizing:content-box;width:50%;height:40px;padding:10px;border:2px solid red;}#report{display:block;height:30px}</style></head><body><div id="target">Measured</div><button id="hide">Hide</button><button id="stop">Stop</button><output id="report">pending</output><script>const t=document.getElementById("target"),out=document.getElementById("report");let count=0;const ro=new ResizeObserver(es=>{for(const e of es){if(!(e instanceof ResizeObserverEntry))throw Error("entry");out.textContent="count="+(++count)+" c="+e.contentRect.width+" b="+e.borderBoxSize[0].inlineSize+" h="+e.contentBoxSize[0].blockSize}});ro.observe(t);document.getElementById("hide").onclick=()=>{t.style.display="none"};document.getElementById("stop").onclick=()=>ro.disconnect()</script></body></html>';
+ const engine=await makeEngine(),root=parseHTML(html),styles=gather(root).styles.map(x=>x.inline);let ids={};visit(root,n=>{if(n.attrs.id)ids[n.attrs.id]=n.id});
+ const target=width=>layoutDocument(root,styles,'',engine,width,{},100).geometry[ids.target];
+ const a=target(320),b=target(500);assert.ok(a.content.width>0&&a.width-a.content.width===24&&a.content.height===40);assert.ok(b.content.width>a.content.width);
+ const session=await makeSession(engine,async url=>({url,html}));let v=await session.command({cmd:'new',cols:33,viewport:{width:320,height:100,scrollX:0,scrollY:0}}),id=v.id;const report=v=>v.runs.map(r=>r.text||'').join(' ');
+ v=await session.command({cmd:'navigate',id,value:'https://example.test/',viewport:{width:320,height:100,scrollX:0,scrollY:0}});assert.deepEqual(v.jsErrors,[]);assert.equal(v.observers,1);assert.ok(report(v).includes('count=1 c='+a.content.width+' b='+a.width+' h=40'),report(v));
+ v=await session.command({cmd:'viewport',id,viewport:{width:320,height:100,scrollX:0,scrollY:10}});assert.ok(report(v).includes('count=1'),'scroll is not resize');
+ v=await session.command({cmd:'viewport',id,viewport:{width:500,height:100,scrollX:0,scrollY:0}});assert.deepEqual(v.jsErrors,[]);assert.ok(report(v).includes('count=2 c='+b.content.width+' b='+b.width+' h=40'),report(v));
+ v=await session.command({cmd:'click',id,node:ids.hide});assert.ok(report(v).includes('count=3 c=0 b=0 h=0'),report(v));
+ v=await session.command({cmd:'click',id,node:ids.stop});assert.equal(v.observers,0);v=await session.command({cmd:'viewport',id,viewport:{width:600,height:100}});assert.ok(report(v).includes('count=3'),'disconnected observer silent');
+ console.log('PASS ResizeObserver actual content-box vs border-box measured CSS, viewport resize, no scroll false event, hidden resize to zero, disconnect');
+})().catch(e=>{console.error(e);process.exitCode=1});
