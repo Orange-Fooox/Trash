@@ -1,0 +1,6 @@
+Package {
+ name: "attention"
+ version: "0.1.0"
+ entry: "attention.w_append"
+ ffi: Ffi { symbols: ["invalidate", "append", "attend", "mix"] }
+}

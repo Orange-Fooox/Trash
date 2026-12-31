@@ -30,6 +30,8 @@ node trash-ai.cjs --root .
 
 [100 000 агентов и миллион блоков](tests/benchmarks/scale/simulation/README.md)
 
+[Внимание и кеш K/V](tests/benchmarks/scale/attention/README.md)
+
 [Навигация 16 384 агентов и смена маршрута](tests/benchmarks/navigation/README.md)
 
 ## Скачать
