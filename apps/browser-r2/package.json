@@ -1,0 +1,1 @@
+{"name":"trash-browser-r2","version":"0.2.0","private":true,"description":"Independent Trash/WASM browser with a bounded QuickJS WASM scripting realm","dependencies":{"quickjs-emscripten-core":"0.32.0","@jitl/quickjs-wasmfile-release-sync":"0.32.0"},"scripts":{"start":"node browser.cjs","test":"node test-r2.cjs"}}
