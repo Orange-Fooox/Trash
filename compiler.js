@@ -18,7 +18,7 @@ function lex(src){
   if(m=s.match(/^\d+\.\d+(?:[eE][+-]?\d+)?/)){let v=Number(m[0]);if(!Number.isFinite(v))throw new TrashError({line:l,column:p},'Nonfinite f64 literal');add('float',m[0],l,p);i+=m[0].length;column+=m[0].length;continue}
   if(m=s.match(/^\d+/)){let v=Number(m[0]);if(!Number.isInteger(v)||v>2147483647)throw new TrashError({line:l,column:p},'Число вне диапазона i32');add('num',v,l,p);i+=m[0].length;column+=m[0].length;continue}
   if(m=s.match(/^[\p{L}_][\p{L}\p{N}_]*/u)){let v=m[0],k=words.get(v)||'id';add(k,v,l,p);i+=v.length;column+=v.length;continue}
-  const double=s.slice(0,2);if(['==','!=','<=','>=','&&','||'].includes(double)){add(double,double,l,p);i+=2;column+=2;continue}
+  const double=s.slice(0,2);if(['==','!=','<=','>=','&&','||','+=','-=','*=','/=','%=','++'].includes(double)){add(double,double,l,p);i+=2;column+=2;continue}
   if('@>~?:=;{}()+-*/%<[],$^&!'.includes(c)){add(c,c,l,p);i++;column++;continue}
   throw new TrashError({line:l,column:p},'Неизвестный символ: '+c)
  }
@@ -93,7 +93,10 @@ function parse(src){
    const n=need('id');if(is('(')&&memops.has(n.v)){need('(');const q=need('id','Нужен массив');const a=arr(q),params=[];while(maybe(','))params.push(expr());need(')');if(params.length!==memops.get(n.v))throw new TrashError(n,'Неверное количество аргументов');terminator();return {k:'drop',x:{k:'memop',name:n.v,array:a.name,base:a.base,size:a.size,a:params}}}
    if(is('(')){const a=args(),x={k:'call',name:n.v,a,t:n};refs.push(x);terminator();return {k:'drop',x}}
    if(maybe('[')){let i=expr();need(']');const a=arr(n);need('=');let x=expr();terminator();return {k:'astore',name:n.v,base:a.base,size:a.size,i,x}}
-   let idx=lookup(n);need('=');let x=expr();terminator();return {k:'set',idx,x}
+   let idx=lookup(n);let x;
+   if(is('++')||(is('-')&&tokens[at+1]?.k==='-'&&tokens[at+1].line===peek().line&&tokens[at+1].column===peek().column+1)){const op=take().k[0];if(op==='-')take();x={k:'bin',op,a:{k:'v',idx},b:{k:'n',v:1}}}
+   else if(['+=','-=','*=','/=','%='].includes(peek().k)){const op=take().k[0];x={k:'bin',op,a:{k:'v',idx},b:expr()}}
+   else {need('=');x=expr()}terminator();return {k:'set',idx,x}
   }
   throw new TrashError(t,'Неизвестная команда: '+t.v)
  }
@@ -385,16 +388,16 @@ const name=i=>i<26?String.fromCharCode(97+i):'a'+i;
 function compact(ast){
  const reserved=new Set([...memops.keys(),...intrinsic.keys(),...typedIntrinsic.keys(),...ast.arrays.map(a=>a.name),...ast.functions.map(f=>f.name)]);const short=[];for(let i=0;short.length<512;i++){const s=name(i);if(!reserved.has(s))short.push(s)}
  function e(x,parent=0){if(x.k==='n')return String(x.v);if(x.k==='float')return x.raw;if(x.k==='v')return short[x.idx];if(x.k==='str')return JSON.stringify(x.v);if(x.k==='arr')return x.name+'['+e(x.i)+']';if(x.k==='memop')return x.name+'('+x.array+','+x.a.map(a=>e(a)).join(',')+')';if(x.k==='call')return x.name+'('+x.a.map(a=>e(a)).join(',')+')';if(x.k==='un'){let s=x.op+e(x.x,7);return parent>7?'('+s+')':s}let p=priority[x.op],s=e(x.a,p)+x.op+e(x.b,p+1);return p<parent?'('+s+')':s}
- function b(a){return a.map(s=>{switch(s.k){case'let':return '@'+short[s.idx]+(s.ty==='f64'?':f64':'')+'='+e(s.x)+';';case'set':return short[s.idx]+'='+e(s.x)+';';case'astore':return s.name+'['+e(s.i)+']='+e(s.x)+';';case'out':return '>'+e(s.x)+';';case'ret':return '^'+e(s.x)+';';case'drop':return e(s.x)+';';case'loop':return '~'+e(s.x)+'{'+b(s.b)+'}';case'while':return '&'+e(s.x)+'{'+b(s.b)+'}';case'if':return '?'+e(s.x)+'{'+b(s.b)+'}'+(s.e.length?':{'+b(s.e)+'}':'')}}).join('').replace(/;$/,'')}
+ function b(a){return a.map(s=>{switch(s.k){case'let':return '@'+short[s.idx]+(s.ty==='f64'?':f64':'')+'='+e(s.x)+';';case'set':{const x=s.x,n=short[s.idx];if(x.k==='bin'&&['+','-','*','/','%'].includes(x.op)&&x.a.k==='v'&&x.a.idx===s.idx){if((x.op==='+'||x.op==='-')&&x.b.k==='n'&&x.b.v===1)return n+x.op+x.op+';';return n+x.op+'='+e(x.b)+';'}return n+'='+e(x)+';'}case'astore':return s.name+'['+e(s.i)+']='+e(s.x)+';';case'out':return '>'+e(s.x)+';';case'ret':return '^'+e(s.x)+';';case'drop':return e(s.x)+';';case'loop':return '~'+e(s.x)+'{'+b(s.b)+'}';case'while':return '&'+e(s.x)+'{'+b(s.b)+'}';case'if':return '?'+e(s.x)+'{'+b(s.b)+'}'+(s.e.length?':{'+b(s.e)+'}':'')}}).join('').replace(/;$/,'')}
  return ast.arrays.map(a=>'@'+a.name+'['+a.size+'];').join('')+ast.functions.map(f=>'$'+f.name+'('+f.params.map((_,i)=>short[i]+(f.localTypes[i]==='f64'?':f64':'')).join(',')+')'+(f.retType==='f64'?':f64':'')+'{'+b(f.body)+'}').join('')+b(ast.run.body)
 }
-function compile(s,options={}){let ast=parse(s),bytes=generate(ast,options);return {ast,bytes,compact:compact(ast)}}
+function compile(s,options={}){let ast=parse(s),bytes=generate(ast,options);return {ast,bytes,compact:options.skipCompact?undefined:compact(ast)}}
 function same(a,b){return a.length===b.length&&a.every((x,i)=>x===b[i])}
-function verifyPack(s,options={}){let r=compile(s,options),p=compile(r.compact,options);if(!same(r.bytes,p.bytes))throw Error('Сжатие изменило бинарник');return r}
+function verifyPack(s,options={}){options={...options,skipCompact:false};let r=compile(s,options),p=compile(r.compact,options);if(!same(r.bytes,p.bytes))throw Error('Сжатие изменило бинарник');return r}
 async function createRuntime(bytes,options={}){
  let instance,output=[],steps=0,siz=0,max=Math.max(1,Math.min(50000,Math.floor(Number(options.maxSteps)||50000)));
  function push(s){s=String(s);siz+=s.length;if(output.length>=3000||siz>65536)throw Error('Лимит вывода');output.push(s)}
- ({instance}=await WebAssembly.instantiate(bytes,{trash:{number:push,text:(p,n)=>{if(p<0||n<0||p+n>instance.exports.memory.buffer.byteLength||n>65536)throw Error('Невалидная строка');push(dec.decode(new Uint8Array(instance.exports.memory.buffer,p,n)))},tick:()=>{if(++steps>max)throw Error('Лимит шагов: '+max)}}}));
+ const inst=await WebAssembly.instantiate(bytes,{trash:{number:push,text:(p,n)=>{if(p<0||n<0||p+n>instance.exports.memory.buffer.byteLength||n>65536)throw Error('Невалидная строка');push(dec.decode(new Uint8Array(instance.exports.memory.buffer,p,n)))},tick:()=>{if(++steps>max)throw Error('Лимит шагов: '+max)}}});instance=inst instanceof WebAssembly.Instance?inst:inst.instance;
  return {call(name,...args){
   if(name==='memory'||typeof instance.exports[name]!=='function')throw Error('Неизвестная функция экспорта');
   steps=0;output=[];siz=0;const fuel=instance.exports.__fuel;if(fuel)fuel.value=max;
