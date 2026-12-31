@@ -1,0 +1,6 @@
+Package {
+ name: "bulk"
+ version: "0.1.0"
+ entry: "bulk.dense"
+ ffi: Ffi { symbols: ["dense", "dense16", "edge", "clear_bins", "count_bins", "prefix", "scatter"] }
+}

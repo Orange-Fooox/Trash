@@ -4,7 +4,7 @@ class TrashError extends Error{constructor(token,msg,details){super(msg);this.na
 const words=new Map(Object.entries({let:'let','пусть':'let','переменная':'let',print:'print','печать':'print','вывод':'print',repeat:'repeat','повтори':'repeat',if:'if','если':'if',else:'else','иначе':'else',set:'set','установи':'set','变量':'let','令':'let','输出':'print','打印':'print','重复':'repeat','如果':'if','否则':'else','设置':'set',create:'create','создай':'create','创建变量':'createzh',variable:'variable','переменную':'variable',with:'with','со':'with',value:'value','значением':'value','值为':'value',increase:'inc','увеличь':'inc','增加':'inczh',by:'by','на':'by',show:'print',display:'print','выведи':'print','显示':'print',times:'times','раз':'times','次':'times',equals:'==','равно':'==','等于':'==',fn:'fn','функция':'fn','函数':'fn',array:'array','массив':'array','数组':'array',return:'return','верни':'return','返回':'return',while:'while','пока':'while','当':'while'}));
 const ops={'==':0x46,'!=':0x47,'<':0x48,'>':0x4a,'<=':0x4c,'>=':0x4e,'+':0x6a,'-':0x6b,'*':0x6c,'/':0x6d,'%':0x6f};
 const memops=new Map([['wread',3],['wwrite',4],['zero',1],['clear',2],['copy',3]]);
-const reductions=new Set(['sum_i32','dot_i32']);
+const reductions=new Set(['sum_i32','dot_i32','dot_i16']);
 // Small v128.const probe. Scalar code remains available for older WebAssembly engines.
 const simdAvailable=WebAssembly.validate(Uint8Array.of(0,97,115,109,1,0,0,0,1,5,1,96,0,1,123,3,2,1,0,10,22,1,20,0,253,12,...Array(16).fill(0),11));
 const intrinsic=new Map(Object.entries({band:0x71,bor:0x72,bxor:0x73,shl:0x74,shr:0x75,ushr:0x76}));
@@ -71,12 +71,12 @@ function parse(src){
   need('(');
   const a=arr(need('id','Нужен массив'));
   let other;
-  if(t.v==='dot_i32'){need(',');other=arr(need('id','Нужен второй массив'))}
+  if(t.v==='dot_i32'||t.v==='dot_i16'){need(',');other=arr(need('id','Нужен второй массив'))}
   const params=[];
   while(maybe(','))params.push(expr());
   need(')');
   const count=memops.get(t.v)??2;
-  if(params.length!==count)throw new TrashError(t,'Неверное количество аргументов: '+t.v,{code:'ARITY',fn:scope.name,want:count+(other?2:1),got:params.length+(other?2:1)});
+  if(params.length!==count&&!(other&&params.length===3))throw new TrashError(t,'Неверное количество аргументов: '+t.v,{code:'ARITY',fn:scope.name,want:other?[4,5]:count+1,got:params.length+(other?2:1)});
   return {k:'memop',name:t.v,array:a.name,base:a.base,size:a.size,other,a:params}
  }
  function expr(min=1){
@@ -152,6 +152,7 @@ function parse(src){
   if(aliases.has(r.name))r.name=aliases.get(r.name);
   const want=typedIntrinsic.has(r.name)?1:intrinsic.has(r.name)?2:functions.get(r.name)?.params.length;
   if(want===undefined)unknown(r.t,'Неизвестная функция: ',[...functions.keys(),...aliases.keys(),...intrinsic.keys(),...typedIntrinsic.keys(),...memops.keys(),...reductions],fn);
+  if(functions.has(r.name))functions.get(r.name).called=true;
   if(want!==r.a.length)throw new TrashError(r.t,'Неверное количество аргументов: '+r.name,{code:'ARITY',fn,want,got:r.a.length})
  }
  // Keep diagnostics on the offending operand, even for forward calls.
@@ -214,6 +215,21 @@ function generate(ast,genOptions={}){
  const data=[],fnIdx=new Map(ast.functions.map((f,i)=>[f.name,3+i]));let offset=ast.cells*4;
  const types=[[0x60,1,0x7f,0],[0x60,2,0x7f,0x7f,0],[0x60,0,0]],arity=new Map();
  const fnTypes=ast.functions.map(f=>{let n=f.params.length,p=f.localTypes.slice(0,n).map(wt),r=wt(f.retType),k=p.join(',')+'>'+r;if(!arity.has(k)){arity.set(k,types.length);types.push([0x60,...u(n),...p,1,r])}return arity.get(k)});
+ const direct=f=>options.autoFuel&&!options.noDirect&&!f.called;
+ const small=new Map();
+ // Total functions made up solely of short conditional returns. No reads,
+ // trapping arithmetic, side effects, calls or unbounded control flow.
+ if(options.autoFuel&&!options.noInline)for(const f of ast.functions){
+  if(f.hasFloat||f.params.length>3||f.body.length>3||f.body.at(-1).k!=='ret')continue;
+  let nodes=0;
+  function total(x){
+   if(++nodes>18)return false;
+   if(x.k==='v'||x.k==='n')return true;
+   if(x.k==='un')return total(x.x);
+   return x.k==='bin'&&!['/','%'].includes(x.op)&&total(x.a)&&total(x.b)
+  }
+  if(f.body.slice(0,-1).every(q=>q.k==='if'&&!q.e.length&&q.b.length===1&&q.b[0].k==='ret'&&total(q.x)&&total(q.b[0].x))&&total(f.body.at(-1).x))small.set(f.name,f.body)
+ }
  const fuelIndex=3+ast.functions.length;
  const fuelMode=options.fuelMode||(options.autoFuel?'inline':'call');
  const tickOps=[0x23,0,0x41,1,0x6b,0x24,0,0x23,0,0x41,0,0x48,0x04,0x40,0x00,0x0b];
@@ -344,6 +360,77 @@ function generate(ast,genOptions={}){
     else return false
    }return true
   }
+  // For a unit-stride loop, intersect the legal initial indices of its
+  // accesses. Failure goes through the original loop, preserving partial
+  // writes, fuel, and the first trapping instruction.
+  function streamPlan(s,seed){
+   if(options.noStream||options.noRangeProof||options.noLoopRange||options.noArrayOpt||
+      s.x.k!=='n'||s.x.v<4||s.x.v>50000||s.b.length<2||s.b.length>16)return null;
+   const last=s.b.at(-1),step=last.x,id=last.idx,len=s.x.v;
+   if(last.k!=='set'||step.k!=='bin'||step.op!=='+'||step.a.k!=='v'||
+      step.a.idx!==id||step.b.k!=='n'||step.b.v!==1)return null;
+   if(!s.b.slice(0,-1).every(q=>q.k==='astore'||q.k==='set'&&q.idx!==id))return null;
+   function delta(x){
+    if(x.k==='v'&&x.idx===id)return 0;
+    if(x.k==='bin'&&x.a.k==='v'&&x.a.idx===id&&x.b.k==='n'){
+     if(x.op==='+')return x.b.v;
+     if(x.op==='-')return -x.b.v
+    }
+    return null
+   }
+   const offsets=new Map();
+   let lo=0,hi=2147483647-len,bias=0;
+   function scan(x){
+    if(x.k==='arr'||x.k==='astore'){
+     const d=delta(x.i);
+     if(d!==null&&Math.abs(d)<=5000000){
+      lo=Math.max(lo,-d);hi=Math.min(hi,x.size-len-d);
+      const off=x.base+4*d;offsets.set(x,off);bias=Math.min(bias,off)
+     }
+     scan(x.i)
+    }
+    if(x.k==='bin'){scan(x.a);scan(x.b)}
+    if(x.k==='un'||x.k==='set'||x.k==='astore')scan(x.x);
+    if(x.k==='call'||x.k==='memop')x.a.forEach(scan)
+   }
+   s.b.forEach(scan);
+   if(lo>hi||!offsets.size)return null;
+   const known=seed.get(id),guard=!known||known[0]<lo||known[1]>hi+len-1;
+   if(guard)seed.set(id,[lo,hi+len-1]);
+   return {id,len,lo,hi,bias,guard,offsets}
+  }
+  // Only one output store per iteration. Reading the same array at a
+  // different offset could observe a previous lane's write, so stay scalar.
+  function vectorStore(s,plan,n){
+   if(!plan||options.noSIMD||!simdAvailable||s.b.length!==2)return false;
+   const {id,len,bias,offsets}=plan,out=s.b[0];
+   if(out.k!=='astore'||!offsets.has(out)||len%4)return false;
+   const op={'+':174,'-':177,'*':181};
+   let nodes=0;
+   function supported(x){
+    if(++nodes>48)return false;
+    if(x.k==='n'||x.k==='v')return x.idx!==id;
+    if(x.k==='arr')return offsets.has(x)&&(x.name!==out.name||offsets.get(x)===offsets.get(out));
+    return x.k==='bin'&&Object.hasOwn(op,x.op)&&supported(x.a)&&supported(x.b)
+   }
+   if(!supported(out.x))return false;
+   const width=!options.noUnroll&&len%16===0&&nodes<=20?16:4;
+   const simd=k=>emit(0xfd,...u(k)),ptr=temp+1;
+   function expr(x,shift){
+    if(x.k==='bin'){expr(x.a,shift);expr(x.b,shift);simd(op[x.op])}
+    else if(x.k==='arr'){get(ptr);simd(0);emit(2,...u(offsets.get(x)-bias+shift))}
+    else{e(x);simd(17)}
+   }
+   get(id);icon(2);emit(0x74);if(bias){icon(bias);emit(0x6a)}set(ptr);
+   emit(0x03,0x40);
+   for(let j=0;j<width*4;j+=16){
+    get(ptr);expr(out.x,j);simd(11);emit(2,...u(offsets.get(out)-bias+j))
+   }
+   get(ptr);icon(width*4);emit(0x6a);set(ptr);
+   get(n);icon(width);emit(0x6b,0x22,...u(n),0x0d,0,0x0b);
+   get(id);icon(len);emit(0x6a);set(id);
+   return true
+  }
   function addr(x){
    if(!options.noArrayOpt&&x.i.k==='n'){const i=x.i.v;if(i<0||i>=x.size){trap();icon(0);return 0}icon(0);return x.base+i*4}
    if(!options.noArrayOpt&&inBounds(x.i,x.size)){e(x.i);icon(2);emit(0x74);return x.base}
@@ -352,21 +439,29 @@ function generate(ast,genOptions={}){
   }
   // Sum or dot over an i32 slice. All arguments are evaluated before entering
   // here. Validate both arrays with unsigned subtraction before any load.
-  function reduceI32(x,ptr,count,acc){
-   const size=x.other?Math.min(x.size,x.other.size):x.size;
-   get(ptr);icon(size);emit(0x4b,0x04,0x40);trap();emit(0x0b);
-   get(count);icon(size);get(ptr);emit(0x6b,0x4b,0x04,0x40);trap();emit(0x0b);
+  function reduceI32(x,ptr,count,acc,second=ptr){
+   // Packed dot operands address signed halfwords, including odd offsets.
+   const half=x.name==='dot_i16',stride=half?2:4,lanes=half?8:4,scale=half?2:1;
+   const size=scale*(x.other?Math.min(x.size,x.other.size):x.size);
+   function check(start,limit){
+    get(start);icon(limit);emit(0x4b,0x04,0x40);trap();emit(0x0b);
+    get(count);icon(limit);get(start);emit(0x6b,0x4b,0x04,0x40);trap();emit(0x0b)
+   }
+   if(second===ptr)check(ptr,size);
+   else{check(ptr,x.size*scale);check(second,x.other.size*scale)}
    // One fuel unit per item, including the tail, on both execution paths.
    emit(0x23,0);get(count);emit(0x6b,0x24,0,0x23,0);icon(0);emit(0x48,0x04,0x40);trap();emit(0x0b);
-   get(ptr);icon(2);emit(0x74);set(ptr);
+   get(ptr);icon(half?1:2);emit(0x74);set(ptr);
+   if(second!==ptr){get(second);icon(half?1:2);emit(0x74);set(second)}
    const simd=op=>emit(0xfd,...u(op)),vecLocal=temp+8;
    function advance(n){
-    get(ptr);icon(n*4);emit(0x6a);set(ptr);
+    get(ptr);icon(n*stride);emit(0x6a);set(ptr);
+    if(second!==ptr){get(second);icon(n*stride);emit(0x6a);set(second)}
     get(count);icon(n);emit(0x6b);set(count)
    }
-   function load(base,vector){
-    get(ptr);if(vector)simd(0);else emit(0x28);
-    emit(2,...u(base))
+   function load(base,vector,start=ptr){
+    get(start);if(vector)simd(0);else emit(half?0x2e:0x28);
+    emit(half?1:2,...u(base))
    }
    if(simdAvailable&&!options.noSIMD){
     vectorUsed=true;
@@ -376,16 +471,17 @@ function generate(ast,genOptions={}){
     function chunks(width){
      emit(0x02,0x40,0x03,0x40);get(count);icon(width);emit(0x49,0x0d,1);
      get(vecLocal);
-     for(let j=0;j<width;j+=4){
-      load(x.base+j*4,true);
-      if(x.other){load(x.other.base+j*4,true);simd(181)} // i32x4.mul
-      if(j)simd(174)
+     for(let j=0;j<width;j+=lanes){
+      load(x.base+j*stride,true);
+      if(x.other){load(x.other.base+j*stride,true,second);simd(half?186:181)} // dot_i16x8_s or i32x4.mul
+      // Balanced pairwise reduction over a power-of-two number of vectors.
+      for(let pair=j/lanes;pair&1;pair>>=1)simd(174)
      }
      simd(174);set(vecLocal); // i32x4.add
      advance(width);emit(0x0c,0,0x0b,0x0b)
     }
-    if(!options.noUnroll&&size>=32)chunks(32);
-    chunks(4);
+    if(!options.noUnroll&&size>=lanes*8)chunks(lanes*8);
+    chunks(lanes);
     for(let lane=0;lane<4;lane++){
      get(vecLocal);simd(27);emit(lane);if(lane)emit(0x6a)
     }
@@ -393,14 +489,14 @@ function generate(ast,genOptions={}){
    set(acc);
    emit(0x02,0x40,0x03,0x40);get(count);emit(0x45,0x0d,1);
    get(acc);load(x.base,false);
-   if(x.other){load(x.other.base,false);emit(0x6c)}
+   if(x.other){load(x.other.base,false,second);emit(0x6c)}
    emit(0x6a);set(acc);advance(1);emit(0x0c,0,0x0b,0x0b);get(acc)
   }
   function memop(x,readAfter=false){
    // Evaluate arguments exactly once before storing them in scratch locals.
    x.a.forEach(e);for(let j=x.a.length-1;j>=0;j--)set(temp+1+j);
    const ix=temp+1,shift=temp+2,mask=temp+3,val=temp+4;
-   if(reductions.has(x.name))return reduceI32(x,ix,shift,val);
+   if(reductions.has(x.name))return x.a.length===3?reduceI32(x,ix,mask,val,shift):reduceI32(x,ix,shift,val);
    if(x.name==='clear'||x.name==='copy'){
     // Checked, atomic, metered range clear / overlapping move within one array.
     const count=x.name==='clear'?shift:mask;
@@ -439,10 +535,40 @@ function generate(ast,genOptions={}){
     get(shift);emit(0xad,0x88,0xa7);get(mask);emit(0x71)
    }
   }
+  // Arguments are already evaluated once in source order. Bind them in
+  // scratch locals, then charge the precise cost of the chosen path.
+  function smallReturn(body,argc){
+   for(let j=argc-1;j>=0;j--)set(temp+1+j);
+   function scalar(x){
+    if(x.k==='v')return get(temp+1+x.idx);
+    if(x.k==='n')return icon(x.v);
+    if(x.k==='un'){
+     if(x.op==='!'){scalar(x.x);emit(0x45)}
+     else{icon(0);scalar(x.x);emit(0x6b)}
+     return
+    }
+    if(x.op==='&&'||x.op==='||'){
+     // Both subtrees are total, so eager evaluation is equivalent here.
+     scalar(x.a);emit(0x45,0x45);scalar(x.b);emit(0x45,0x45,x.op==='&&'?0x71:0x72)
+    }else{scalar(x.a);scalar(x.b);emit(ops[x.op])}
+   }
+   function branch(j){
+    const q=body[j];
+    if(q.k==='ret'){tick(j+2);scalar(q.x);return}
+    if(j===body.length-2){
+     tick(j+3);
+     scalar(q.b[0].x);scalar(body[j+1].x);scalar(q.x);emit(0x1b)
+    }else{
+     scalar(q.x);emit(0x04,0x7f);tick(j+3);scalar(q.b[0].x);
+     emit(0x05);branch(j+1);emit(0x0b)
+    }
+   }
+   branch(0)
+  }
   function e(x){switch(x.k){
    case'memop':memop(x);break;case'n':icon(x.v);break;case'float':{let a=new Uint8Array(8);new DataView(a.buffer).setFloat64(0,x.v,true);emit(0x44,...a);break}case'v':get(x.idx);break;
    case'arr':{const off=addr(x);emit(0x28,2,...u(off));break}
-   case'call':x.a.forEach(e);if(intrinsic.has(x.name))emit(intrinsic.get(x.name));else if(typedIntrinsic.has(x.name))emit(...typedIntrinsic.get(x.name)[2]);else call(fnIdx.get(x.name));break;
+   case'call':x.a.forEach(e);if(intrinsic.has(x.name))emit(intrinsic.get(x.name));else if(typedIntrinsic.has(x.name))emit(...typedIntrinsic.get(x.name)[2]);else if(small.has(x.name)&&!fastMeter)smallReturn(small.get(x.name),x.a.length);else call(fnIdx.get(x.name));break;
    case'un':if(x.op==='!'){e(x.x);emit(0x45)}else if(x.ty==='f64'){e(x.x);emit(0x9a)}else{icon(0);e(x.x);emit(0x6b)}break;
    case'bin':if(x.a.ty==='f64'){e(x.a);e(x.b);emit(floatOps[x.op])}else if(!options.noMemFusion&&x.op!=='&&'&&x.op!=='||'&&x.a.k==='memop'&&x.b.k==='memop'&&x.a.name==='wwrite'&&x.b.name==='wread'&&x.a.array===x.b.array&&x.a.a.slice(0,3).every((v,i)=>['n','v'].includes(v.k)&&v.k===x.b.a[i].k&&(v.k==='n'?v.v===x.b.a[i].v:v.idx===x.b.a[i].idx))){
     memop(x.a,true);emit(ops[x.op])
@@ -451,6 +577,37 @@ function generate(ast,genOptions={}){
     else{e(x.a);e(x.b);emit(ops[x.op])}break;
    default:throw Error('internal expression')
   }}
+  // Scalar while with no observable partial effects. Charge one condition
+  // check up front, then the body and following test as a single unit.
+  // A remainder is total when its divisor is guarded and not yet modified.
+  function localWhile(s){
+   if(!options.autoFuel||options.noLocalFuel||fastMeter||!s.b.length||s.b.length>16)return false;
+   const guard=s.x.k==='v'?s.x:s.x.k==='bin'&&s.x.op==='!='&&s.x.b.k==='n'&&s.x.b.v===0?s.x.a:null;
+   if(guard?.k!=='v')return false;
+   let guarded=true;
+   function safe(x){
+    if(leaf(x))return true;
+    if(x.k==='un')return safe(x.x);
+    if(x.k==='call')return intrinsic.has(x.name)&&x.a.every(safe);
+    if(x.k!=='bin'||x.op==='/')return false;
+    if(x.op==='%'&&!(guarded&&x.b.k==='v'&&x.b.idx===guard.idx))return false;
+    return safe(x.a)&&safe(x.b)
+   }
+   for(const q of s.b){
+    if(q.k!=='set'||!safe(q.x))return false;
+    if(q.idx===guard.idx)guarded=false
+   }
+   emit(0x23,0);icon(1);emit(0x6b);set(meter);
+   emit(0x02,0x40,0x03,0x40);
+   get(guard.idx);emit(0x45,0x0d,1);
+   get(meter);icon(1+s.b.length);emit(0x6b,0x22,...u(meter));
+   icon(0);emit(0x48,0x0d,1);
+   for(const q of s.b){e(q.x);set(q.idx)}
+   emit(0x0c,0,0x0b,0x0b);
+   get(meter);emit(0x24,0);
+   get(meter);icon(0);emit(0x48,0x04,0x40,0x00,0x0b);
+   return true
+  }
   function b(list){for(let j=0;j<list.length;j++){
   const s=list[j];
   if(!options.noPureGroup&&['let','set','ret'].includes(s.k)){
@@ -508,11 +665,18 @@ function generate(ast,genOptions={}){
     // A bounded loop can keep an exact local fuel counter on the fast path.
     // Bounds traps flush it. When the full worst-case budget is unavailable,
     // the original slow path still applies partial effects one statement at a time.
-    get(n);icon(0);emit(0x4a);get(n);emit(0x23,0);icon(loopCap+1);emit(0x6d,0x4c,0x71,0x04,0x40);
+    const plan=streamPlan(s,seed);
+    get(n);icon(0);emit(0x4a);get(n);emit(0x23,0);icon(loopCap+1);emit(0x6d,0x4c,0x71);
+    if(plan?.guard){
+     get(plan.id);icon(plan.lo);emit(0x6b);icon(plan.hi-plan.lo);emit(0x4d,0x71)
+    }
+    emit(0x04,0x40);
     if(!options.noRangeProof&&safeStraight(s.b,seed)){
      emit(0x23,0);get(n);icon(loopCap+1);emit(0x6c,0x6b,0x24,0);
      const effectBody=()=>{ranges.clear();for(const [k,v] of seed)ranges.set(k,v);for(const q of s.b){if(q.k==='let'||q.k==='set'){e(q.x);remember(q);set(q.idx)}else if(q.k==='astore'){const off=addr(q);e(q.x);emit(0x36,2,...u(off))}else{e(q.x);emit(0x1a)}}};
-     if(!options.noUnroll&&s.b.length<=12&&s.b.length>0){
+     if(vectorStore(s,plan,n)){
+      // All lanes were proven in bounds and charged above.
+     }else if(!options.noUnroll&&s.b.length<=12&&s.b.length>0){
       get(n);icon(2);emit(0x4e,0x04,0x40,0x03,0x40);
       effectBody();effectBody();get(n);icon(2);emit(0x6b,0x22,...u(n));icon(2);emit(0x4e,0x0d,0,0x0b,0x0b);
       get(n);icon(0);emit(0x4a,0x04,0x40);effectBody();emit(0x0b)
@@ -520,7 +684,7 @@ function generate(ast,genOptions={}){
      ranges.clear();emit(0x05);
     }else{
      emit(0x23,0);set(meter);fastMeter=true;
-     emit(0x03,0x40);ranges.clear();tick();b(s.b);get(n);icon(1);emit(0x6b,0x22,...u(n),0x0d,0,0x0b);
+     emit(0x03,0x40);ranges.clear();if(plan)for(const [k,v] of seed)ranges.set(k,v);tick();b(s.b);get(n);icon(1);emit(0x6b,0x22,...u(n),0x0d,0,0x0b);
      flush();fastMeter=false;ranges.clear();emit(0x05);
     }
     emit(0x02,0x40,0x03,0x40);get(n);icon(0);emit(0x4c,0x0d,1);
@@ -529,7 +693,7 @@ function generate(ast,genOptions={}){
    emit(0x02,0x40,0x03,0x40);get(n);icon(0);emit(0x4c,0x0d,1);
    tick();b(s.b);
    get(n);icon(1);emit(0x6b);set(n);emit(0x0c,0,0x0b,0x0b);ranges.clear();break}
-  case'while':ranges.clear();emit(0x02,0x40,0x03,0x40);tick();e(s.x);emit(0x45,0x0d,1);b(s.b);emit(0x0c,0,0x0b,0x0b);ranges.clear();break;
+  case'while':ranges.clear();if(localWhile(s))break;emit(0x02,0x40,0x03,0x40);tick();e(s.x);emit(0x45,0x0d,1);b(s.b);emit(0x0c,0,0x0b,0x0b);ranges.clear();break;
   default:throw Error('internal statement')
   }}}
   // A statically bounded leaf can use a local counter when the whole call's
@@ -554,12 +718,19 @@ function generate(ast,genOptions={}){
     return -1
    }return n
   }
+  if(direct(f))emit(0x23,1,0x24,0);
+  if(small.has(f.name)){
+   f.params.forEach((_,i)=>get(i));
+   smallReturn(small.get(f.name),f.params.length);
+   emit(0x0b)
+  }else{
   const cap=!isRun&&!options.noLocalFuel?bound(f.body):-1;
   if(cap>=(options.autoFuel?2:4)&&cap<=128){
    emit(0x23,0);icon(cap+1);emit(0x4e,0x04,0x40);
    emit(0x23,0);set(meter);fastMeter=true;tick();b(f.body);emit(0x00);fastMeter=false;ranges.clear();emit(0x0b)
   }
   tick();b(f.body);if(!isRun)emit(0x00);emit(0x0b);
+  }
   const num=f.locals.size-f.params.length+f.loops+5;
   const groups=f.hasFloat?[]:[[num,0x7f],[1,0x7e],[2,0x7f]];
   if(f.hasFloat){
@@ -576,20 +747,23 @@ function generate(ast,genOptions={}){
  const fuelBody=[0,...tickOps,0x0b],bodies=[fn(ast.run,true),...ast.functions.map(f=>fn(f,false)),...(fuelMode==='call'?[[...u(fuelBody.length),...fuelBody]]:[])],imports=vec([[...str('trash'),...str('number'),0,0],[...str('trash'),...str('text'),0,1]]);
  const signatures=[2,...fnTypes,...(fuelMode==='call'?[2]:[])];
  const globals=[[0x7f,1,0x41,0,0x0b]];
- const entries=[ast.run,...ast.functions],entryBase=options.autoFuel?2+bodies.length:2;
- const exports=[[...str('run'),0,...u(entryBase)],[...str('memory'),2,0],[...str('__fuel'),3,0]];
+ const entries=[ast.run,...ast.functions],exportIds=entries.map((_,i)=>i+2);
+ const exports=[[...str('run'),0,2],[...str('memory'),2,0],[...str('__fuel'),3,0]];
  if(options.autoFuel){
   // External calls receive fresh fuel. Internal calls always address the
   // original functions, so recursion cannot reset the counter.
   globals.push([0x7f,1,0x41,...signed(50000),0x0b]);
   exports.push([...str('trash.budget'),3,1]);
   entries.forEach((f,i)=>{
+   if(direct(f))return;
+   exportIds[i]=2+bodies.length;
    const wrapper=[0,0x23,1,0x24,0,...f.params.flatMap((_,j)=>[0x20,...u(j)]),0x10,...u(2+i),0x0b];
    bodies.push([...u(wrapper.length),...wrapper]);
    signatures.push(signatures[i])
   })
  }
- ast.functions.forEach((f,i)=>exports.push([...str(f.name),0,...u(entryBase+1+i)]));
+ exports[0]=[...str('run'),0,...u(exportIds[0])];
+ ast.functions.forEach((f,i)=>exports.push([...str(f.name),0,...u(exportIds[1+i])]));
  const pages=Math.max(1,Math.ceil(offset/65536));
  const bytes=new Uint8Array([0,97,115,109,1,0,0,0,...sec(1,vec(types)),...sec(2,imports),
   ...sec(3,vec(signatures.map(u))),...sec(5,[1,1,...u(pages),...u(pages)]),
