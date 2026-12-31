@@ -1,0 +1,90 @@
+// Fixed-point (1024 units/metre) gameplay simulation. Original prototype, not Horizon physics parity.
+@pl[16];@ray[9];@dump[4096];
+$floor_block(v){?v<0{^(v-1023)/1024}^v/1024}
+$world_solid(x,y,z){?x< -1048576||x>=1048576||z< -1048576||z>=1048576||y<0{^1}?y>=128{^1}^stream_get(x,y,z)!=0}
+$player_collides(x,y,z){
+ @a=floor_block(x-287);@b=floor_block(x+287);@c=floor_block(y);@d=floor_block(y+1780);@e=floor_block(z-287);@f=floor_block(z+287);
+ @i=a;@j=c;@k=e;
+ &i<=b{j=c;&j<=d{k=e;&k<=f{?world_solid(i,j,k){^1}k=k+1}j=j+1}i=i+1}^0
+}
+$player_spawn(x,z){
+ ?x< -1048575||x>=1048575||z< -1048575||z>=1048575{^-1}
+ ?stream_state(shr(x,4),shr(z,4))!=2{^-2}
+ @y=stream_terrain_height(x,z)+1;
+ &y<126&&player_collides(x*1024+512,y*1024,z*1024+512){y=y+1}
+ ?player_collides(x*1024+512,y*1024,z*1024+512){^-2}
+ pl[0]=x*1024+512;pl[1]=y*1024;pl[2]=z*1024+512;pl[3]=0;pl[4]=0;ray[0]=0;^1
+}
+$player_x(){^pl[0]}
+$player_y(){^pl[1]}
+$player_z(){^pl[2]}
+$player_ground(){^pl[4]}
+$clamp_step(v){?v>100{^100}?v< -100{^-100}^v}
+$player_step(dx,dz,jump){
+ dx=clamp_step(dx);dz=clamp_step(dz);
+ @x=pl[0];@y=pl[1];@z=pl[2];@v=pl[3];@remaining=0;@step=0;
+ ?!player_collides(x+dx,y,z){x=x+dx}
+ ?!player_collides(x,y,z+dz){z=z+dz}
+ pl[4]=player_collides(x,y-8,z);
+ ?jump!=0&&pl[4]!=0{v=110;pl[4]=0}
+ v=v-6;?v< -180{v=-180}
+ // Sweep vertically in at most 64-unit pieces, preserving floor contact.
+ remaining=v;
+ &remaining!=0{
+  step=remaining;?step>64{step=64}?step< -64{step=-64}
+  ?player_collides(x,y+step,z){?step<0{pl[4]=1}v=0;remaining=0}:{y=y+step;remaining=remaining-step}
+ }
+ ?x!=pl[0]||y!=pl[1]||z!=pl[2]{ray[0]=0}
+ pl[0]=x;pl[1]=y;pl[2]=z;pl[3]=v;^1
+}
+$ray_cast(dx,dy,dz){
+ ray[0]=0;
+ ?dx< -1024||dx>1024||dy< -1024||dy>1024||dz< -1024||dz>1024{^-1}
+ @t=0;@x=0;@y=0;@z=0;@px=floor_block(pl[0]);@py=floor_block(pl[1]+1638);@pz=floor_block(pl[2]);@v=0;
+ ~120{
+  t=t+51;x=floor_block(pl[0]+dx*t/1024);y=floor_block(pl[1]+1638+dy*t/1024);z=floor_block(pl[2]+dz*t/1024);
+  ?y<0||y>=128||x< -1048576||x>=1048576||z< -1048576||z>=1048576{^0}
+  ?x!=px||y!=py||z!=pz{
+   v=stream_get(x,y,z);?v<0{^0}
+   ?v>0{ray[0]=v;ray[1]=x;ray[2]=y;ray[3]=z;ray[4]=px;ray[5]=py;ray[6]=pz;^v}
+   px=x;py=y;pz=z
+  }
+ }^0
+}
+$ray_field(i){?i<0||i>=7{^-1}^ray[i]}
+$world_break(){
+ ?ray[0]<=0||ray[0]==4{^-1}
+ @x=ray[1];@y=ray[2];@z=ray[3];
+ ?stream_get(x,y,z)!=ray[0]{ray[0]=0;^-1}
+ @r=stream_set(x,y,z,0);
+ ?r!=0{^-1}ray[0]=0;^stream_slot(shr(x,4),shr(z,4))+ushr(y,4)*256
+}
+$world_place(v){
+ ?ray[0]<=0||v<1||v>15||v==4{^-1}
+ ?stream_get(ray[1],ray[2],ray[3])!=ray[0]{ray[0]=0;^-1}
+ @x=ray[4];@y=ray[5];@z=ray[6];
+ @dx=x-ray[1];@dy=y-ray[2];@dz=z-ray[3];
+ ?dx*dx+dy*dy+dz*dz!=1{^-1}
+ ?y<0||y>=128||x< -1048576||x>=1048576||z< -1048576||z>=1048576||stream_get(x,y,z)!=0{^-1}
+ // No placement intersecting the player AABB.
+ ?(x*1024<pl[0]+287&&(x+1)*1024>pl[0]-287)&&(z*1024<pl[2]+287&&(z+1)*1024>pl[2]-287)&&(y*1024<pl[1]+1780&&(y+1)*1024>pl[1]){^-1}
+ ?stream_set(x,y,z,v)!=0{^-1}ray[0]=0;^stream_slot(shr(x,4),shr(z,4))+ushr(y,4)*256
+}
+// Renderer snapshot, authoritative blocks stay in WASM. Shared dump is transient.
+$world_dump(sec,start,n){
+ ?sec<0||sec>=2048||start<0||n<0||n>512||start>4096-n{^-1}
+ ?pal_select(sec)!=0{^-3}
+ @i=start;~n{dump[i]=pal_get(i);i=i+1}^n
+}
+$player_spawn_city(){^player_spawn_at(128,6,128)}
+
+// Spawn on imported map without procedural terrain-height assumptions.
+// Require valid standing space, within world bounds.
+$player_spawn_at(x,y,z){
+ ?x< -1048575||x>=1048575||z< -1048575||z>=1048575||y<1||y>=127{^-1}
+ ?stream_state(shr(x,4),shr(z,4))!=2{^-2}
+ ?player_collides(x*1024+512,y*1024,z*1024+512){^-2}
+ pl[0]=x*1024+512;pl[1]=y*1024;pl[2]=z*1024+512;pl[3]=0;pl[4]=player_collides(pl[0],pl[1]-8,pl[2]);ray[0]=0;^1
+}
+
+$player_invalidate_ray(){ray[0]=0;^1}

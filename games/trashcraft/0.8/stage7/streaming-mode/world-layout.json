@@ -1,0 +1,15 @@
+{
+  "height": 128,
+  "chunkSize": 16,
+  "residentChunks": 256,
+  "residentSections": 2048,
+  "minChunk": -65536,
+  "maxChunk": 65535,
+  "dumpOffset": 19213604,
+  "importOffset": 19211456,
+  "importCapacity": 512,
+  "cells": 4808943,
+  "bytes": 27819,
+  "memoryBytes": 19267584,
+  "maxFuel": 50000
+}

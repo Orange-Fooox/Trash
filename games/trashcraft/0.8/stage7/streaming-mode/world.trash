@@ -1,0 +1,121 @@
+// New original terrain/game layer built on ported Horizon section coordinates and resident storage.
+// Not Mojang or Horizon terrain parity. 256x128x256 bounded world, 2048 resident sections; each block is 1 metre.
+@wp[16];
+$world_section(x,y,z){^ushr(x,4)+ushr(z,4)*16+ushr(y,4)*256}
+$world_inside(x,y,z){^x>=0&&x<256&&y>=0&&y<128&&z>=0&&z<256}
+$world_get(x,y,z){
+ ?!world_inside(x,y,z){^0}
+ ?pal_select(world_section(x,y,z))!=0{^-1}
+ ^pal_get(section_index(x,y,z))
+}
+$world_set(x,y,z,v){
+ ?!world_inside(x,y,z)||v<0||v>65535{^-1}
+ ?pal_select(world_section(x,y,z))!=0{^-3}
+ ^pal_set(section_index(x,y,z),v)
+}
+$world_hash(x,z,seed){
+ @a=x*374761393+z*668265263+seed*1274126177;
+ a=bxor(a,ushr(a,13))*1274126177;^band(bxor(a,ushr(a,16)),2147483647)
+}
+$world_height(x,z,seed){
+ // Bilinear integer value noise, 8-block samples; deterministic seed.
+ @gx=x/8;@gz=z/8;@dx=x%8;@dz=z%8;
+ @a=world_hash(gx,gz,seed)%9;@b=world_hash(gx+1,gz,seed)%9;
+ @c=world_hash(gx,gz+1,seed)%9;@d=world_hash(gx+1,gz+1,seed)%9;
+ ^8+((a*(8-dx)+b*dx)*(8-dz)+(c*(8-dx)+d*dx)*dz)/64
+}
+$world_init(seed){
+ ?pd[21]>=2147483647{^-2}
+ // Invalidate all section metadata in constant time. Each section is logically
+ // air until selected for this new world. Never reset lookup epoch (stale tags).
+ wp[0]=seed;wp[1]=0;pd[21]=pd[21]+1;pd[20]=0;pd[19]=0;pd[8]=0;player_invalidate_ray();^1
+}
+// Generate a horizontal 16x16 slice within one section, max 256 edits per host call.
+$world_layer(sec,ly){
+ ?sec<0||sec>=2048||ly<0||ly>=16{^-1}
+ ?pal_select(sec)!=0{^-3}
+ @y=ushr(sec,8)*16+ly;@bx=band(sec,15)*16;@bz=band(ushr(sec,4),15)*16;
+ @i=0;@x=0;@z=0;@h=0;@v=0;@r=0;
+ ~256{
+  x=bx+band(i,15);z=bz+ushr(i,4);h=world_height(x,z,wp[0]);v=0;
+  ?y==0{v=4}:{
+   ?y<h-3{v=3}:{
+    ?y<h{v=2}:{
+     ?y==h{v=1}
+    }
+   }
+  }
+  r=pal_set(ly*256+i,v);?r!=0{^r}
+  i=i+1
+ }^0
+}
+$world_tree(x,z){
+ ?x<2||x>253||z<2||z>253{^0}
+ @h=world_height(x,z,wp[0]);@i=1;@j=0;@k=0;@y=0;
+ ?h>24{^0}
+ ~4{world_set(x,h+i,z,5);i=i+1}
+ i=-2;&i<=2{j=-2;&j<=2{k=3;&k<=5{
+  ?(i!=0||j!=0||k>=5)&&((i<2&&i>-2)||(j<2&&j>-2)){y=h+k;?world_get(x+i,y,z+j)==0{world_set(x+i,y,z+j,6)}}
+  k=k+1}j=j+1}i=i+1}
+ ^1
+}
+$world_tree_candidate(x,z){^world_hash(x,z,wp[0]+71)%103==0}
+// Deterministic original city stress scene. Four by four districts, streets, masonry
+// buildings, windows and internal floor slabs. Same packed storage as terrain.
+$world_city_layer(sec,ly){
+ ?sec<0||sec>=2048||ly<0||ly>=16{^-1}
+ ?pal_select(sec)!=0{^-3}
+ @y=ushr(sec,8)*16+ly;@cx=band(sec,15);@cz=band(ushr(sec,4),15);
+ @i=0;@x=0;@z=0;@v=0;@r=0;@roof=14+world_hash(cx,cz,wp[0]+222)%14;
+ ~256{
+  x=band(i,15);z=ushr(i,4);v=0;
+  ?y==0{v=4}:{
+   ?y<5{v=3}:{
+    ?y==5{
+     v=9;?x>=3&&x<=13&&z>=3&&z<=13{v=7}
+     ?cx==1&&cz==1&&x>=3&&x<=13&&z>=3&&z<=13{v=1}
+    }
+   }
+  }
+  ?!(cx==1&&cz==1)&&x>=4&&x<=12&&z>=4&&z<=12&&y>5&&y<=roof{
+   ?x==4||x==12||z==4||z==12{v=7;?y%4==2&&x%3!=0&&z%3!=0{v=8}}
+   ?y==roof||y%4==1{v=3}
+  }
+  r=pal_set(ly*256+i,v);?r!=0{^r}i=i+1
+ }^0
+}
+
+// Dimensions and coordinate mapping. World section() retains low-level mapping;
+// checked world_section_id() is preferred by the host.
+$world_width(){^256}
+$world_depth(){^256}
+$world_height_limit(){^128}
+$world_sections(){^2048}
+$world_section_id(sx,sy,sz){
+ ?sx<0||sx>=16||sy<0||sy>=8||sz<0||sz>=16{^-1}
+ ^sx+sz*16+sy*256
+}
+$world_section_x(sec){?sec<0||sec>=2048{^-1}^band(sec,15)}
+$world_section_y(sec){?sec<0||sec>=2048{^-1}^ushr(sec,8)}
+$world_section_z(sec){?sec<0||sec>=2048{^-1}^band(ushr(sec,4),15)}
+
+// Shared host transfer buffer: at most 512 signed i32 material IDs.
+// Explicit section reset is separate from import, so omitted air is deterministic.
+// Every batch validates full range and all IDs before the first write.
+@importbuf[512];
+$world_import_begin(sec){
+ ?sec<0||sec>=2048{^-1}
+ ?pal_select(sec)!=0{^-3}
+ clear(pw,sec*2048,2048);
+ pd[0]=0;pd[1]=16;pd[2]=4096;pd[4]=16;pd[5]=2;pd[6]=0;pd[19]=0;pd[16]=0;^0
+}
+$world_import(sec,start,n){
+ ?sec<0||sec>=2048||start<0||n<0||n>512||start>4096-n{^-1}
+ ?pal_select(sec)!=0{^-3}
+ ?pd[5]!=2||pd[4]!=16||pd[2]!=4096{^-4}
+ @i=0;@v=0;@at=0;
+ ~n{v=importbuf[i];?v<0||v>65535{^-2}i=i+1}
+ i=0;
+ ~n{at=start+i;wwrite(pw,sec*1024+ushr(at,2),band(at,3)*16,65535,importbuf[i]);i=i+1}
+ ^n
+}

@@ -12,6 +12,8 @@ Trash — экспериментальный компилятор компакт
 - [Trash Chess](https://github.com/Orange-Fooox/Trash/raw/refs/heads/main/Trash-Chess.html) — автономные шахматы.
 - [Исходники](https://github.com/Orange-Fooox/Trash/archive/refs/heads/main.zip)
 
+- [Trashcraft](games/trashcraft/0.8/README.ru.md) — отдельный игровой клиент в разработке.
+
 ## Для разработчиков
 
 - [Краткий синтаксис](AI-COMPACT.txt) · [Правила для ИИ и MCP](AI-RULES.md)

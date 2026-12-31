@@ -1,0 +1,45 @@
+// Original gameplay bridge: actual block edits and inventory transactions.
+// Survival pickups add one block directly; if full inventory, refuse mining
+// instead of deleting an item that would require a dropped-entity system.
+@fly[1];
+$gp_can_pickup(id,selected){
+ ?id<1||id>15||id==4||selected<0||selected>=9{^0}
+ @i=0;~37{?gpid[i]==id&&gpcomponent[i]==0&&gptracked[i]==0&&gpc[i]>0&&gpc[i]<64{^1}i=i+1}
+ ^gp_first_free()>=0
+}
+$gp_world_break(selected){
+ ?!gp_may_build()||selected<0||selected>=9{^-1}
+ @id=ray_field(0);?id<1||id>15||id==4{^-1}
+ ?!gp_instabuild()&&!gp_can_pickup(id,selected){^-4}
+ @r=world_break();?r<0{^r}
+ ?!gp_instabuild(){gp_add(id,1,0,0,64,0,selected)}
+ ^r
+}
+$gp_world_place(selected){
+ ?!gp_may_build()||selected<0||selected>=9{^-1}
+ @id=gp_slot_item(selected);?gp_slot_count(selected)<1||id<1||id>15||id==4{^-1}
+ @r=world_place(id);?r<0{^r}
+ ?!gp_instabuild(){gp_take(selected,1)}
+ ^r
+}
+$gp_transfer(a,b){
+ ?a<0||a>=36||b<0||b>=36{^-1}
+ @id=gpid[a];@n=gpc[a];@c=gpcomponent[a];@t=gptracked[a];
+ ?id==0||n==0{^-1}
+ gp_slot_set(a,gpid[b],gpc[b],gpcomponent[b],gptracked[b]);gp_slot_set(b,id,n,c,t);^0
+}
+$player_flying(){^fly[0]&&gp_may_fly()}
+$player_flight_toggle(){
+ ?!gp_may_fly(){fly[0]=0;^-1}
+ fly[0]=1-fly[0];pl[3]=0;ray[0]=0;^fly[0]
+}
+$player_fly_step(dx,dz,dy){
+ ?!player_flying(){^-1}
+ dx=clamp_step(dx);dz=clamp_step(dz);dy=clamp_step(dy);
+ @x=pl[0];@y=pl[1];@z=pl[2];
+ ?!player_collides(x+dx,y,z){x=x+dx}
+ ?!player_collides(x,y,z+dz){z=z+dz}
+ ?!player_collides(x,y+dy,z){y=y+dy}
+ ?x!=pl[0]||y!=pl[1]||z!=pl[2]{ray[0]=0}
+ pl[0]=x;pl[1]=y;pl[2]=z;pl[3]=0;pl[4]=player_collides(x,y-8,z);^1
+}
