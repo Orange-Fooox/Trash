@@ -1,0 +1,2 @@
+use std::io::{self,BufRead};
+fn main(){for l in io::stdin().lock().lines(){let l=l.unwrap();let a:Vec<&str>=l.split_whitespace().collect();let x=f64::from_bits(a[0].parse().unwrap());let y=f64::from_bits(a[1].parse().unwrap());let z=f64::from_bits(a[2].parse().unwrap());let v=x+y*z;println!("{} {} {} {} {} {} {}",v.to_bits(),(x-y).to_bits(),(x/y).to_bits(),x.floor().to_bits(),(-(x)).to_bits(),((x as f32)as f64).to_bits(),(x<y) as i32);}}
