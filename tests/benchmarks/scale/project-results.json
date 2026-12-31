@@ -1,0 +1,172 @@
+{
+  "runs": [
+    {
+      "node": "v24.24.0",
+      "cpu": "INTEL(R) XEON(R) PLATINUM 8573C",
+      "lines": 100000,
+      "modules": 100,
+      "functions": 10000,
+      "coldFromDiskMs": 934.874,
+      "cleanFromMemoryMs": 931.491,
+      "wasmBytes": 1179401,
+      "editMs": [
+        13.313,
+        8.432,
+        9.87,
+        9.017,
+        8.933,
+        7.014,
+        9.255,
+        7.335,
+        5.839,
+        7.893,
+        6.307
+      ],
+      "medianEditMs": 8.432,
+      "built": [
+        "m34"
+      ],
+      "reused": 99,
+      "noChangeMs": 0.125,
+      "before": {
+        "rss": 55316480,
+        "heapUsed": 9153408,
+        "external": 4129211
+      },
+      "loaded": {
+        "rss": 152264704,
+        "heapUsed": 16351200,
+        "external": 5310243
+      },
+      "edited": {
+        "rss": 154017792,
+        "heapUsed": 16495472,
+        "external": 11930314
+      },
+      "processPeakKiB": 153100,
+      "original": 372442957,
+      "patched": 751362315,
+      "tokensO200k": {
+        "allSource": 498900,
+        "file": 5000,
+        "getTokens": 12,
+        "replyTokens": 55,
+        "patchTokens": 26,
+        "resultTokens": 24,
+        "exchange": 117
+      }
+    },
+    {
+      "node": "v24.24.0",
+      "cpu": "INTEL(R) XEON(R) PLATINUM 8573C",
+      "lines": 100000,
+      "modules": 100,
+      "functions": 10000,
+      "coldFromDiskMs": 769.658,
+      "cleanFromMemoryMs": 734.083,
+      "wasmBytes": 1179401,
+      "editMs": [
+        14.625,
+        16.218,
+        12.463,
+        8.315,
+        10.914,
+        7.446,
+        9.721,
+        8.64,
+        7.161,
+        9.198,
+        6.2
+      ],
+      "medianEditMs": 9.198,
+      "built": [
+        "m34"
+      ],
+      "reused": 99,
+      "noChangeMs": 0.12,
+      "before": {
+        "rss": 54710272,
+        "heapUsed": 9153192,
+        "external": 4129211
+      },
+      "loaded": {
+        "rss": 154144768,
+        "heapUsed": 16352120,
+        "external": 5313497
+      },
+      "edited": {
+        "rss": 155889664,
+        "heapUsed": 16495672,
+        "external": 11930314
+      },
+      "processPeakKiB": 154880,
+      "original": 372442957,
+      "patched": 751362315,
+      "tokensO200k": {
+        "allSource": 498900,
+        "file": 5000,
+        "getTokens": 12,
+        "replyTokens": 55,
+        "patchTokens": 26,
+        "resultTokens": 24,
+        "exchange": 117
+      }
+    },
+    {
+      "node": "v24.24.0",
+      "cpu": "INTEL(R) XEON(R) PLATINUM 8573C",
+      "lines": 100000,
+      "modules": 100,
+      "functions": 10000,
+      "coldFromDiskMs": 670.736,
+      "cleanFromMemoryMs": 863.19,
+      "wasmBytes": 1179401,
+      "editMs": [
+        11.247,
+        10.807,
+        10.152,
+        7.335,
+        12.685,
+        6.532,
+        8.41,
+        7.013,
+        7.762,
+        8.826,
+        7.376
+      ],
+      "medianEditMs": 8.41,
+      "built": [
+        "m34"
+      ],
+      "reused": 99,
+      "noChangeMs": 0.132,
+      "before": {
+        "rss": 54988800,
+        "heapUsed": 9153192,
+        "external": 4129211
+      },
+      "loaded": {
+        "rss": 151797760,
+        "heapUsed": 16349688,
+        "external": 5311870
+      },
+      "edited": {
+        "rss": 157188096,
+        "heapUsed": 16496816,
+        "external": 11930314
+      },
+      "processPeakKiB": 154088,
+      "original": 372442957,
+      "patched": 751362315,
+      "tokensO200k": {
+        "allSource": 498900,
+        "file": 5000,
+        "getTokens": 12,
+        "replyTokens": 55,
+        "patchTokens": 26,
+        "resultTokens": 24,
+        "exchange": 117
+      }
+    }
+  ]
+}

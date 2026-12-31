@@ -8,9 +8,15 @@
 
 Trash — экспериментальный компилятор компактного синтаксиса в WebAssembly. Поддерживает ввод на русском, английском и китайском языках, функции, массивы, условия, циклы, целые i32 и явно типизированные дробные f64, диагностику ошибок. Не требует нейросети или платного API для компиляции.
 
-## Trash 0.6 RC1 для ИИ
+## Проверяемые правки и x64 · r39–r45
 
-В этой ветке доступны поиск функций по русским, английским и китайским именам, точные координаты ошибок, повторная проверка по ID черновика и операции над векторами i32.
+Запусти `node examples/verified/demo.cjs` на Node.js 24. Демо покажет, как сохранить ошибку инвентаря в тест, отклонить сломанную правку, обновить функцию во время игры и сравнить скорость двух реализаций.
+
+[Команды, протокол и ограничения](VERIFIED.md) · [Модульные проекты](PROJECTS.md)
+
+## Trash 0.6 RC2 для ИИ
+
+В этой ветке доступны поиск функций по русским, английским и китайским именам, точные координаты ошибок, повторная проверка по ID черновика и операции над векторами i32 и упакованными i16. Для обоих форматов можно задать независимые смещения в двух массивах.
 
 ```sh
 python3 -m pip install -r requirements-ai.txt
@@ -26,12 +32,20 @@ node trash-ai.cjs --root .
 
 Во второй строке используется поле `draft` из первой ошибки. Ответ содержит 42. Обе строки должны попасть в один процесс.
 
-[Протокол и ограничения](AI-SHELL.md) · [Замеры против Blood](tests/benchmarks/ai/README.md)
+[Протокол и ограничения](AI-SHELL.md) · [Базовые замеры RC1](tests/benchmarks/ai/README.md) · [Trash и Blood на крупных задачах](tests/benchmarks/large/README.md) · [Орлан над горами, 1080p60](tests/benchmarks/flight/README.md)
+
+[Модули и инкрементальная сборка 100 000 строк](PROJECTS.md)
+
+[100 000 агентов и миллион блоков](tests/benchmarks/scale/simulation/README.md)
+
+[Внимание и кеш K/V](tests/benchmarks/scale/attention/README.md)
+
+[Навигация 16 384 агентов и смена маршрута](tests/benchmarks/navigation/README.md)
 
 ## Скачать
 
-- [Trash Studio](https://github.com/Orange-Fooox/Trash/raw/refs/heads/trash-ai-0.6-candidate/Trash-Studio.html) — редактор, компиляция, запуск и экспорт WASM.
-- [Исходники](https://github.com/Orange-Fooox/Trash/archive/refs/heads/trash-ai-0.6-candidate.zip)
+- [Trash Studio](https://github.com/Orange-Fooox/Trash/raw/refs/heads/main/Trash-Studio.html) — редактор, компиляция, запуск и экспорт WASM.
+- [Исходники](https://github.com/Orange-Fooox/Trash/archive/refs/heads/main.zip)
 
 ## Для разработчиков
 

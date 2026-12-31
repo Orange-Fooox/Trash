@@ -1,0 +1,6 @@
+Package {
+ name: "flight"
+ version: "0.1.0"
+ entry: "flight.w_strip"
+ ffi: Ffi { symbols: ["wipe", "strip", "sn", "pose", "project", "tri", "ink", "resolve"] }
+}

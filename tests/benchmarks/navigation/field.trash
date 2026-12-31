@@ -1,0 +1,31 @@
+@dist[262144];@next[262144];@queue[262144];@units[16384];
+
+$begin(goal){
+ dist[goal]=1;next[goal]=goal;queue[0]=goal;^1
+}
+$expand(head,tail){
+ @p=0;@d=0;
+ ~1024{
+  ?head>=tail{^tail}
+  p=queue[head];head++;
+  d=dist[p]+1;
+  ?dist[p-512]==0{dist[p-512]=d;next[p-512]=p;queue[tail]=p-512;tail++}
+  ?dist[p-1]==0{dist[p-1]=d;next[p-1]=p;queue[tail]=p-1;tail++}
+  ?dist[p+1]==0{dist[p+1]=d;next[p+1]=p;queue[tail]=p+1;tail++}
+  ?dist[p+512]==0{dist[p+512]=d;next[p+512]=p;queue[tail]=p+512;tail++}
+ }
+ ^tail
+}
+$advance(i){
+ @p=0;
+ ~4096{
+  p=units[i];
+  ?dist[p]>1{units[i]=next[p]}
+  i++
+ }
+ ^i
+}
+$follow(i){
+ ~4096{units[i]=next[units[i]];i++}
+ ^i
+}

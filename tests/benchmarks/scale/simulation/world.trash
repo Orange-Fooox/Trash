@@ -1,0 +1,103 @@
+// 512 x 256 buckets. A bucket is 64 units across, contact diameter is 24.
+@head[131072];@chain[100000];
+@px[100000];@py[100000];@vx[100000];@vy[100000];
+@fx[100000];@fy[100000];
+
+$reset(start){clear(head,start,32768);^0}
+$insert(startidx,n){
+ @i=startidx;
+ @cell=0;
+ ~n{
+  cell=shr(px[i],6)+512*shr(py[i],6);
+  chain[i]=head[cell];head[cell]=i+1;
+  fx[i]=0;fy[i]=0;i++
+ }
+ ^i
+}
+$contacts(startidx,n){
+ @i=startidx;
+ @x=0;@y=0;@start=0;@j=0;@cell=0;@dx=0;@dy=0;
+ @rr=0;@pushx=0;@pushy=0;@hits=0;@lo=0;@top=0;@width=0;@rows=0;
+ ~n{
+  x=px[i];y=py[i];
+  // Only buckets intersecting [x-23,x+23] x [y-23,y+23] can contribute.
+  lo=shr(x-23,6);top=shr(y-23,6);start=lo+512*top;
+  width=shr(x+23,6)-lo+1;rows=shr(y+23,6)-top+1;
+  ~rows{
+   cell=start;
+   ~width{
+    j=head[cell]-1;
+    // Descending IDs. Only visit the upper half of the contact matrix.
+    &j>i{
+     dx=x-px[j];dy=y-py[j];rr=dx*dx+dy*dy;
+     ?rr<576{
+      pushx=dx*(576-rr)/1024;pushy=dy*(576-rr)/1024;
+      ?rr==0{pushx=6}
+      fx[i]=fx[i]+pushx;fx[j]=fx[j]-pushx;fy[i]=fy[i]+pushy;fy[j]=fy[j]-pushy;
+      hits++
+     }
+     j=chain[j]-1
+    }
+    cell++
+   }
+   start+=512
+  }
+  i++
+ }
+ ^hits
+}
+$integrate(startidx,n,tx,ty){
+ @i=startidx;
+ @x=0;@y=0;@u=0;@v=0;
+ ~n{
+  x=px[i];y=py[i];
+  u=vx[i]*7/8+fx[i];v=vy[i]*7/8+fy[i];
+  u+=4*(x<tx)-2;v+=4*(y<ty)-2
+  ?u>16{u=16}?u< -16{u=-16}
+  ?v>16{v=16}?v< -16{v=-16}
+  x+=u;y+=v;
+  ?x<64{x=64;u=-u}?x>32703{x=32703;u=-u}
+  ?y<64{y=64;v=-v}?y>16319{y=16319;v=-v}
+  px[i]=x;py[i]=y;vx[i]=u;vy[i]=v;i++
+ }
+ ^i
+}
+
+// Deterministic fixed-point value noise with a 32-cell period per lattice step.
+@height[16384];@vox[1048576];
+$lattice(x,z,seed){
+ @v=bxor(x*374761393+z*668265263,seed);
+ v=bxor(v,shr(v,13))*1274126177;
+ ^band(shr(v,12),255)
+}
+$sample(x,z,seed){
+ @i=shr(x,5);@j=shr(z,5);@a=band(x,31);@b=band(z,31);
+ @r=lattice(i,j,seed)*(32-a)+lattice(i+1,j,seed)*a;
+ @s=lattice(i,j+1,seed)*(32-a)+lattice(i+1,j+1,seed)*a;
+ ^(r*(32-b)+s*b)/1024
+}
+$terrain(startidx,seed){
+ @i=startidx;
+ @x=0;@z=0;@h=0;
+ ~128{
+  x=band(i,127);z=shr(i,7);
+  h=8+sample(x,z,seed)/8+sample(x*3,z*3,seed+17)/16+sample(x*9,z*9,seed+23)/32;
+  height[i]=h;i++
+ }
+ ^i
+}
+$blocks(startidx){
+ @i=startidx;
+ @p=i*64;@h=0;@k=0;@end=0;
+ ~64{
+  h=height[i];end=p+64;
+  ~(h-3){vox[p]=1;p++}
+  ~3{vox[p]=2;p++}
+  k=3;?h>=42{k=5}?h<=29{k=2}
+  vox[p]=k;p++;
+  ?h<29{~(29-h){vox[p]=4;p++}}
+  clear(vox,p,end-p);p=end;
+  i++
+ }
+ ^p
+}
