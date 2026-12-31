@@ -24,7 +24,7 @@ node trash-ai.cjs --root .
 
 Во второй строке используется поле `draft` из первой ошибки. Ответ содержит 42. Обе строки должны попасть в один процесс.
 
-[Протокол и ограничения](AI-SHELL.md) · [Базовые замеры RC1](tests/benchmarks/ai/README.md) · [Trash и Blood на крупных задачах](tests/benchmarks/large/README.md)
+[Протокол и ограничения](AI-SHELL.md) · [Базовые замеры RC1](tests/benchmarks/ai/README.md) · [Trash и Blood на крупных задачах](tests/benchmarks/large/README.md) · [Орлан над горами, 1080p60](tests/benchmarks/flight/README.md)
 
 ## Скачать
 

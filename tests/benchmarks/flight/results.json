@@ -1,0 +1,322 @@
+{
+  "before": {
+    "node": "v24.24.0",
+    "cpu": "INTEL(R) XEON(R) PLATINUM 8573C",
+    "bloodVersion": "blood 0.0.28 (#de7e0ab5, store vintage #b6a0044a)",
+    "width": 1920,
+    "height": 1080,
+    "frames": 600,
+    "fps": 60,
+    "warmup": 12,
+    "triangles": 15084,
+    "vertices": 10901,
+    "matchedPixels": 1244160000,
+    "rgbaSha256": "95de633e5d71d2cec4361894ca28a8be66bad9647614de012076d99eb8ffb24e",
+    "wasmBytes": {
+      "trash": 8500,
+      "blood": 11939
+    },
+    "trashMs": {
+      "frame": {
+        "median": 19.144,
+        "p95": 26.011,
+        "mean": 19.661
+      },
+      "terrain": {
+        "median": 8.919,
+        "p95": 13.185,
+        "mean": 9.391
+      },
+      "poseAndClear": {
+        "median": 0.734,
+        "p95": 1.175,
+        "mean": 0.818
+      },
+      "raster": {
+        "median": 7.757,
+        "p95": 11.524,
+        "mean": 8.061
+      },
+      "resolve": {
+        "median": 1.277,
+        "p95": 2.357,
+        "mean": 1.392
+      }
+    },
+    "bloodMs": {
+      "frame": {
+        "median": 18.447,
+        "p95": 23.727,
+        "mean": 18.863
+      },
+      "terrain": {
+        "median": 9.036,
+        "p95": 13.014,
+        "mean": 9.406
+      },
+      "poseAndClear": {
+        "median": 0.853,
+        "p95": 1.275,
+        "mean": 0.924
+      },
+      "raster": {
+        "median": 7.532,
+        "p95": 10.796,
+        "mean": 7.865
+      },
+      "resolve": {
+        "median": 0.597,
+        "p95": 1.167,
+        "mean": 0.667
+      }
+    }
+  },
+  "rc2": [
+    {
+      "node": "v24.24.0",
+      "cpu": "INTEL(R) XEON(R) PLATINUM 8573C",
+      "bloodVersion": "blood 0.0.28 (#de7e0ab5, store vintage #b6a0044a)",
+      "width": 1920,
+      "height": 1080,
+      "frames": 600,
+      "fps": 60,
+      "warmup": 12,
+      "triangles": 15084,
+      "vertices": 10901,
+      "matchedPixels": 1244160000,
+      "rgbaSha256": "95de633e5d71d2cec4361894ca28a8be66bad9647614de012076d99eb8ffb24e",
+      "wasmBytes": {
+        "trash": 9875,
+        "blood": 11939
+      },
+      "trashMs": {
+        "frame": {
+          "median": 19.594,
+          "p95": 28.246,
+          "mean": 20.477
+        },
+        "terrain": {
+          "median": 9.584,
+          "p95": 15.064,
+          "mean": 10.325
+        },
+        "poseAndClear": {
+          "median": 0.781,
+          "p95": 1.457,
+          "mean": 0.895
+        },
+        "raster": {
+          "median": 8.332,
+          "p95": 12.578,
+          "mean": 8.558
+        },
+        "resolve": {
+          "median": 0.628,
+          "p95": 1.212,
+          "mean": 0.699
+        }
+      },
+      "bloodMs": {
+        "frame": {
+          "median": 19.439,
+          "p95": 27.809,
+          "mean": 20.321
+        },
+        "terrain": {
+          "median": 9.807,
+          "p95": 15.385,
+          "mean": 10.256
+        },
+        "poseAndClear": {
+          "median": 0.91,
+          "p95": 1.499,
+          "mean": 1.005
+        },
+        "raster": {
+          "median": 7.863,
+          "p95": 12.075,
+          "mean": 8.214
+        },
+        "resolve": {
+          "median": 0.677,
+          "p95": 1.277,
+          "mean": 0.846
+        }
+      }
+    },
+    {
+      "node": "v24.24.0",
+      "cpu": "INTEL(R) XEON(R) PLATINUM 8573C",
+      "bloodVersion": "blood 0.0.28 (#de7e0ab5, store vintage #b6a0044a)",
+      "width": 1920,
+      "height": 1080,
+      "frames": 600,
+      "fps": 60,
+      "warmup": 12,
+      "triangles": 15084,
+      "vertices": 10901,
+      "matchedPixels": 1244160000,
+      "rgbaSha256": "95de633e5d71d2cec4361894ca28a8be66bad9647614de012076d99eb8ffb24e",
+      "wasmBytes": {
+        "trash": 9875,
+        "blood": 11939
+      },
+      "trashMs": {
+        "frame": {
+          "median": 20.759,
+          "p95": 38.222,
+          "mean": 23.684
+        },
+        "terrain": {
+          "median": 10.033,
+          "p95": 22.092,
+          "mean": 12.281
+        },
+        "poseAndClear": {
+          "median": 0.812,
+          "p95": 2.622,
+          "mean": 1.117
+        },
+        "raster": {
+          "median": 8.929,
+          "p95": 14.63,
+          "mean": 9.456
+        },
+        "resolve": {
+          "median": 0.642,
+          "p95": 1.702,
+          "mean": 0.83
+        }
+      },
+      "bloodMs": {
+        "frame": {
+          "median": 20.461,
+          "p95": 39.361,
+          "mean": 23.044
+        },
+        "terrain": {
+          "median": 10.301,
+          "p95": 22.493,
+          "mean": 11.902
+        },
+        "poseAndClear": {
+          "median": 0.957,
+          "p95": 2.288,
+          "mean": 1.146
+        },
+        "raster": {
+          "median": 8.684,
+          "p95": 14.388,
+          "mean": 9.158
+        },
+        "resolve": {
+          "median": 0.69,
+          "p95": 1.678,
+          "mean": 0.838
+        }
+      }
+    },
+    {
+      "node": "v24.24.0",
+      "cpu": "INTEL(R) XEON(R) PLATINUM 8573C",
+      "bloodVersion": "blood 0.0.28 (#de7e0ab5, store vintage #b6a0044a)",
+      "width": 1920,
+      "height": 1080,
+      "frames": 600,
+      "fps": 60,
+      "warmup": 12,
+      "triangles": 15084,
+      "vertices": 10901,
+      "matchedPixels": 1244160000,
+      "rgbaSha256": "95de633e5d71d2cec4361894ca28a8be66bad9647614de012076d99eb8ffb24e",
+      "wasmBytes": {
+        "trash": 9875,
+        "blood": 11939
+      },
+      "trashMs": {
+        "frame": {
+          "median": 20.013,
+          "p95": 28.179,
+          "mean": 20.717
+        },
+        "terrain": {
+          "median": 9.714,
+          "p95": 14.705,
+          "mean": 10.412
+        },
+        "poseAndClear": {
+          "median": 0.778,
+          "p95": 1.416,
+          "mean": 0.905
+        },
+        "raster": {
+          "median": 8.323,
+          "p95": 12.794,
+          "mean": 8.669
+        },
+        "resolve": {
+          "median": 0.634,
+          "p95": 1.169,
+          "mean": 0.732
+        }
+      },
+      "bloodMs": {
+        "frame": {
+          "median": 20.095,
+          "p95": 28.332,
+          "mean": 20.69
+        },
+        "terrain": {
+          "median": 10.011,
+          "p95": 15.019,
+          "mean": 10.517
+        },
+        "poseAndClear": {
+          "median": 0.942,
+          "p95": 1.613,
+          "mean": 1.049
+        },
+        "raster": {
+          "median": 7.916,
+          "p95": 12.564,
+          "mean": 8.369
+        },
+        "resolve": {
+          "median": 0.661,
+          "p95": 1.382,
+          "mean": 0.757
+        }
+      }
+    }
+  ],
+  "parallel": {
+    "workers": 3,
+    "frames": 600,
+    "warmupPerWorker": 12,
+    "rgbaSha256": "95de633e5d71d2cec4361894ca28a8be66bad9647614de012076d99eb8ffb24e",
+    "samples": [
+      {
+        "lang": "trash",
+        "ms": 7407.465,
+        "fps": 80.999
+      },
+      {
+        "lang": "blood",
+        "ms": 8656.6,
+        "fps": 69.311
+      },
+      {
+        "lang": "blood",
+        "ms": 7084.787,
+        "fps": 84.688
+      },
+      {
+        "lang": "trash",
+        "ms": 6612.942,
+        "fps": 90.731
+      }
+    ],
+    "trashFps": 85.59,
+    "bloodFps": 76.232
+  }
+}

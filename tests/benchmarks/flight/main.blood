@@ -1,0 +1,379 @@
+namespace flight
+
+@export("wipe")
+@overflow(wrap)
+pub fn w_wipe(mut m:[i32],v_i:i32)->i32 {
+ let dst=((2073600i32+v_i)).to_u64()
+ for j in 0u64..(38400i32).to_u64() {m[dst+j]=0i32}
+ return 0i32
+ 0
+}
+
+@export("strip")
+@overflow(wrap)
+pub fn w_strip(mut m:[i32],v_f:i32,v_speed:i32,v_row:i32,v_src:i32,v_solid:i32,v_left:i32,v_right:i32)->i32 {
+ let v_shift=(v_f*v_speed)
+ let v_u=(v_shift&3i32)
+ let v_p=((2073600i32+v_src)+(v_shift/4i32))
+ let v_out=(v_row*1920i32)
+ let v_a=0i32
+ let v_b=0i32
+ let v_rb=0i32
+ let v_g=0i32
+ let v_lo=(v_left-(v_shift/4i32))
+ let v_hi=(v_right-(v_shift/4i32))
+ if v_lo<0i32 {
+  v_lo=0i32
+ }
+ if v_hi>1920i32 {
+  v_hi=1920i32
+ }
+ if v_hi<=v_lo {
+  return 0i32
+ }
+ v_p=(v_p+v_lo)
+ v_out=(v_out+v_lo)
+ let v_n=(v_hi-v_lo)
+ if v_u==0i32 {
+  if v_solid!=0i32 {
+   let dst=(v_out).to_u64()
+   let src=(v_p).to_u64()
+   for j in 0u64..(v_n).to_u64() {m[dst+j]=m[src+j]}
+   return 0i32
+  }
+  for _ in 0i32..(v_n) {
+   v_a=m[(v_p).to_u64()]
+   if v_a!=0i32 {
+    m[(v_out).to_u64()]=v_a
+   }
+   v_p=(v_p+1i32)
+   v_out=(v_out+1i32)
+  }
+ }
+ else {
+  v_a=m[(v_p).to_u64()]
+  for _ in 0i32..(v_n) {
+   v_p=(v_p+1i32)
+   v_b=m[(v_p).to_u64()]
+   if v_a!=0i32 {
+    if v_b!=0i32 {
+     v_rb=(((((v_a&16711935i32)*(4i32-v_u))+((v_b&16711935i32)*v_u))>>2i32)&16711935i32)
+     v_g=(((((v_a&65280i32)*(4i32-v_u))+((v_b&65280i32)*v_u))>>2i32)&65280i32)
+     m[(v_out).to_u64()]=((v_rb+v_g)-16777216i32)
+    }
+    else {
+     m[(v_out).to_u64()]=v_a
+    }
+   }
+   v_a=v_b
+   v_out=(v_out+1i32)
+  }
+ }
+ return 0i32
+ 0
+}
+
+@export("sn")
+@overflow(wrap)
+pub fn w_sn(mut m:[i32],v_t:i32)->i32 {
+ return m[((4450000i32+(v_t&4095i32))).to_u64()]
+ 0
+}
+
+@export("pose")
+@overflow(wrap)
+pub fn w_pose(mut m:[i32],v_f:i32)->i32 {
+ let v_t=((v_f*55i32)+390i32)
+ let v_wing=1024i32
+ let v_lean=((w_sn(mut m,((v_f*10i32)-540i32))*155i32)/1024i32)
+ let v_yaw=(351i32+((w_sn(mut m,((v_f*6i32)+576i32))*140i32)/1024i32))
+ let v_tilt=(329i32+((w_sn(mut m,((v_f*8i32)-950i32))*121i32)/1024i32))
+ let v_size=(1230i32+((w_sn(mut m,((v_f*6i32)-410i32))*180i32)/1024i32))
+ let v_a=0i32
+ let v_b=0i32
+ let v_c=0i32
+ if v_f>138i32 {
+  v_wing=(1024i32-((v_f-138i32)*19i32))
+  if v_wing<0i32 {
+   v_wing=0i32
+  }
+ }
+ if v_f>345i32 {
+  v_wing=((v_f-345i32)*20i32)
+  if v_wing>1024i32 {
+   v_wing=1024i32
+  }
+ }
+ if v_f>515i32 {
+  v_wing=(1024i32-((v_f-515i32)*17i32))
+  if v_wing<0i32 {
+   v_wing=0i32
+  }
+ }
+ v_a=(103i32+(((v_wing*w_sn(mut m,v_t))*260i32)/1048576i32))
+ v_b=(15i32+(((v_wing*w_sn(mut m,(v_t-306i32)))*345i32)/1048576i32))
+ v_c=((0i32-47i32)+(((v_wing*w_sn(mut m,(v_t-583i32)))*400i32)/1048576i32))
+ let dst=(4457000i32).to_u64()
+ for j in 0u64..(76i32).to_u64() {m[dst+j]=0i32}
+ m[(4455000i32).to_u64()]=w_sn(mut m,v_a)
+ m[(4455001i32).to_u64()]=w_sn(mut m,(v_a+1024i32))
+ m[(4455002i32).to_u64()]=w_sn(mut m,v_b)
+ m[(4455003i32).to_u64()]=w_sn(mut m,(v_b+1024i32))
+ m[(4455004i32).to_u64()]=w_sn(mut m,v_c)
+ m[(4455005i32).to_u64()]=w_sn(mut m,(v_c+1024i32))
+ m[(4455006i32).to_u64()]=w_sn(mut m,v_lean)
+ m[(4455007i32).to_u64()]=w_sn(mut m,(v_lean+1024i32))
+ m[(4455008i32).to_u64()]=w_sn(mut m,v_yaw)
+ m[(4455009i32).to_u64()]=w_sn(mut m,(v_yaw+1024i32))
+ m[(4455010i32).to_u64()]=w_sn(mut m,v_tilt)
+ m[(4455011i32).to_u64()]=w_sn(mut m,(v_tilt+1024i32))
+ m[(4455012i32).to_u64()]=v_size
+ m[(4455013i32).to_u64()]=((720i32+((v_f*2i32)/3i32))+((w_sn(mut m,((v_f*8i32)-139i32))*110i32)/1024i32))
+ m[(4455014i32).to_u64()]=((493i32+((w_sn(mut m,((v_f*13i32)+480i32))*79i32)/1024i32))+(((v_wing*w_sn(mut m,(v_t-235i32)))*13i32)/1048576i32))
+ return 0i32
+ 0
+}
+
+@export("project")
+@overflow(wrap)
+pub fn w_project(mut m:[i32],v_idx:i32,v_n:i32)->i32 {
+ let v_p=(4600000i32+(4i32*v_idx))
+ let v_q=(4500000i32+(3i32*v_idx))
+ let v_x=0i32
+ let v_y=0i32
+ let v_z=0i32
+ let v_s=0i32
+ let v_a=0i32
+ let v_b=0i32
+ let v_c=0i32
+ let v_rx=0i32
+ let v_ry=0i32
+ let v_xx=0i32
+ let v_yy=0i32
+ let v_zz=0i32
+ let v_dist=0i32
+ let v_d=0i32
+ for _ in 0i32..(v_n) {
+  v_x=m[(v_p).to_u64()]
+  v_y=m[((v_p+1i32)).to_u64()]
+  v_z=m[((v_p+2i32)).to_u64()]
+  v_s=m[((v_p+3i32)).to_u64()]
+  if v_s!=0i32 {
+   v_a=((v_x*v_s)-56i32)
+   v_b=0i32
+   v_c=0i32
+   if v_a>454i32 {
+    v_b=(v_a-454i32)
+    v_a=454i32
+   }
+   if v_b>400i32 {
+    v_c=(v_b-400i32)
+    v_b=400i32
+   }
+   v_x=(v_s*(56i32+((((v_a*m[(4455001i32).to_u64()])+(v_b*m[(4455003i32).to_u64()]))+(v_c*m[(4455005i32).to_u64()]))/1024i32)))
+   v_y=(v_y+((((v_a*m[(4455000i32).to_u64()])+(v_b*m[(4455002i32).to_u64()]))+(v_c*m[(4455004i32).to_u64()]))/1024i32))
+  }
+  v_rx=(((v_x*m[(4455007i32).to_u64()])-(v_y*m[(4455006i32).to_u64()]))/1024i32)
+  v_ry=(((v_x*m[(4455006i32).to_u64()])+(v_y*m[(4455007i32).to_u64()]))/1024i32)
+  v_xx=(((v_rx*m[(4455009i32).to_u64()])+(v_z*m[(4455008i32).to_u64()]))/1024i32)
+  v_dist=(((v_rx*m[(4455008i32).to_u64()])-(v_z*m[(4455009i32).to_u64()]))/1024i32)
+  v_yy=(((v_ry*m[(4455011i32).to_u64()])-(v_dist*m[(4455010i32).to_u64()]))/1024i32)
+  v_zz=(((v_dist*m[(4455011i32).to_u64()])+(v_ry*m[(4455010i32).to_u64()]))/1024i32)
+  v_d=((m[(4455012i32).to_u64()]*7200i32)/(7200i32-v_zz))
+  m[(v_q).to_u64()]=((960i32+(((v_xx*v_d)+10240000i32)/2048i32))-5000i32)
+  m[((v_q+1i32)).to_u64()]=((600i32-(((v_yy*v_d)+10240000i32)/2048i32))+5000i32)
+  m[((v_q+2i32)).to_u64()]=(v_zz+3000i32)
+  v_p=(v_p+4i32)
+  v_q=(v_q+3i32)
+ }
+ return 0i32
+ 0
+}
+
+@export("tri")
+@overflow(wrap)
+pub fn w_tri(mut m:[i32],v_i:i32,v_start:i32)->i32 {
+ let v_h=(4700000i32+(v_i*4i32))
+ let v_a=(4500000i32+(3i32*m[(v_h).to_u64()]))
+ let v_b=(4500000i32+(3i32*m[((v_h+1i32)).to_u64()]))
+ let v_c=(4500000i32+(3i32*m[((v_h+2i32)).to_u64()]))
+ let v_tone=m[((v_h+3i32)).to_u64()]
+ let v_tmp=0i32
+ if m[((v_a+1i32)).to_u64()]>m[((v_b+1i32)).to_u64()] {
+  v_tmp=v_a
+  v_a=v_b
+  v_b=v_tmp
+ }
+ if m[((v_b+1i32)).to_u64()]>m[((v_c+1i32)).to_u64()] {
+  v_tmp=v_b
+  v_b=v_c
+  v_c=v_tmp
+ }
+ if m[((v_a+1i32)).to_u64()]>m[((v_b+1i32)).to_u64()] {
+  v_tmp=v_a
+  v_a=v_b
+  v_b=v_tmp
+ }
+ let v_x0=m[(v_a).to_u64()]
+ let v_x1=m[(v_b).to_u64()]
+ let v_x2=m[(v_c).to_u64()]
+ let v_y0=m[((v_a+1i32)).to_u64()]
+ let v_y1=m[((v_b+1i32)).to_u64()]
+ let v_y2=m[((v_c+1i32)).to_u64()]
+ let v_z0=m[((v_a+2i32)).to_u64()]
+ let v_z1=m[((v_b+2i32)).to_u64()]
+ let v_z2=m[((v_c+2i32)).to_u64()]
+ let v_y=v_y0
+ let v_end=v_y2
+ let v_l=0i32
+ let v_r=0i32
+ let v_u=0i32
+ let v_v=0i32
+ let v_q=0i32
+ let v_w=0i32
+ let v_dz=0i32
+ let v_val=0i32
+ if v_start>v_y {
+  v_y=v_start
+ }
+ if v_end>1200i32 {
+  v_end=1200i32
+ }
+ if v_end<=v_y {
+  return 0i32
+ }
+ if v_end>(v_y+16i32) {
+  v_end=(v_y+16i32)
+ }
+ let v_tile=(4457000i32+((v_y>>5i32)*2i32))
+ let v_lastTile=(4457000i32+(((v_end-1i32)>>5i32)*2i32))
+ let v_left=v_x0
+ let v_right=v_x0
+ if v_x1<v_left {
+  v_left=v_x1
+ }
+ if v_x2<v_left {
+  v_left=v_x2
+ }
+ if v_x1>v_right {
+  v_right=v_x1
+ }
+ if v_x2>v_right {
+  v_right=v_x2
+ }
+ if v_left<0i32 {
+  v_left=0i32
+ }
+ if v_right>1920i32 {
+  v_right=1920i32
+ }
+ while v_tile<=v_lastTile {
+  if (1920i32-v_left)>m[(v_tile).to_u64()] {
+   m[(v_tile).to_u64()]=(1920i32-v_left)
+  }
+  if v_right>m[((v_tile+1i32)).to_u64()] {
+   m[((v_tile+1i32)).to_u64()]=v_right
+  }
+  v_tile=(v_tile+2i32)
+ }
+ while v_y<v_end {
+  v_l=(v_x0+(((v_x2-v_x0)*(v_y-v_y0))/(v_y2-v_y0)))
+  v_u=(v_z0+(((v_z2-v_z0)*(v_y-v_y0))/(v_y2-v_y0)))
+  if v_y<v_y1 {
+   v_r=(v_x0+(((v_x1-v_x0)*(v_y-v_y0))/(v_y1-v_y0)))
+   v_v=(v_z0+(((v_z1-v_z0)*(v_y-v_y0))/(v_y1-v_y0)))
+  }
+  else {
+   v_r=(v_x1+(((v_x2-v_x1)*(v_y-v_y1))/(v_y2-v_y1)))
+   v_v=(v_z1+(((v_z2-v_z1)*(v_y-v_y1))/(v_y2-v_y1)))
+  }
+  if v_l>v_r {
+   v_tmp=v_l
+   v_l=v_r
+   v_r=v_tmp
+   v_tmp=v_u
+   v_u=v_v
+   v_v=v_tmp
+  }
+  if v_r>v_l {
+   v_dz=(((v_v-v_u)*1024i32)/(v_r-v_l))
+   v_u=(v_u*1024i32)
+   if v_l<0i32 {
+    v_u=(v_u-(v_l*v_dz))
+    v_l=0i32
+   }
+   if v_r>1920i32 {
+    v_r=1920i32
+   }
+   v_q=((2073600i32+(v_y*1920i32))+v_l)
+   v_w=(v_r-v_l)
+   for _ in 0i32..(v_w) {
+    v_val=(((v_u>>10i32)*256i32)+v_tone)
+    if v_val>m[(v_q).to_u64()] {
+     m[(v_q).to_u64()]=v_val
+    }
+    v_u=(v_u+v_dz)
+    v_q=(v_q+1i32)
+   }
+  }
+  v_y=(v_y+1i32)
+ }
+ if (v_y<v_y2) && (v_y<1200i32) {
+  return v_y
+ }
+ return 0i32
+ 0
+}
+
+@export("ink")
+@overflow(wrap)
+pub fn w_ink(mut m:[i32],v_z:i32,v_bg:i32)->i32 {
+ if v_z!=0i32 {
+  return m[((4456000i32+(v_z&255i32))).to_u64()]
+ }
+ return v_bg
+ 0
+}
+
+@export("resolve")
+@overflow(wrap)
+pub fn w_resolve(mut m:[i32],v_row:i32)->i32 {
+ let v_q=(2073600i32+(v_row*3840i32))
+ let v_x=(m[(4455013i32).to_u64()]-480i32)
+ let v_p=((((m[(4455014i32).to_u64()]+v_row)-300i32)*1920i32)+v_x)
+ let v_a=0i32
+ let v_b=0i32
+ let v_c=0i32
+ let v_d=0i32
+ let v_bg=0i32
+ let v_rg=0i32
+ let v_g=0i32
+ let v_t=(4457000i32+((v_row>>4i32)*2i32))
+ let v_lo=((1920i32-m[(v_t).to_u64()])/2i32)
+ let v_n=(((m[((v_t+1i32)).to_u64()]+1i32)/2i32)-v_lo)
+ if v_n<=0i32 {
+  return 0i32
+ }
+ v_p=(v_p+v_lo)
+ v_q=(v_q+(2i32*v_lo))
+ for _ in 0i32..(v_n) {
+  v_a=m[(v_q).to_u64()]
+  v_b=m[((v_q+1i32)).to_u64()]
+  v_c=m[((v_q+1920i32)).to_u64()]
+  v_d=m[((v_q+1921i32)).to_u64()]
+  if (((v_a+v_b)+v_c)+v_d)!=0i32 {
+   v_bg=m[(v_p).to_u64()]
+   v_a=w_ink(mut m,v_a,v_bg)
+   v_b=w_ink(mut m,v_b,v_bg)
+   v_c=w_ink(mut m,v_c,v_bg)
+   v_d=w_ink(mut m,v_d,v_bg)
+   v_rg=((((((v_a&16711935i32)+(v_b&16711935i32))+(v_c&16711935i32))+(v_d&16711935i32))>>2i32)&16711935i32)
+   v_g=((((((v_a&65280i32)+(v_b&65280i32))+(v_c&65280i32))+(v_d&65280i32))>>2i32)&65280i32)
+   m[(v_p).to_u64()]=((v_rg+v_g)-16777216i32)
+  }
+  v_p=(v_p+1i32)
+  v_q=(v_q+2i32)
+ }
+ return 0i32
+ 0
+}
