@@ -5,6 +5,9 @@
 ```sh
 node tests/tests.cjs
 node tests/tests-03.cjs
+node tests/tests-04-f64.cjs
+# Дополнительно: независимый Rust-оракул (нужен rustc)
+node tests/tests-04-f64.cjs --rust
 node tests/chess-test.cjs
 node tests/benchmarks/perf/tests-perf.cjs
 ```

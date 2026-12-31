@@ -3,18 +3,18 @@
 const {request}=require('./trash-cli.cjs');
 const rl=require('node:readline').createInterface({input:process.stdin,crlfDelay:Infinity});
 const defs=[
- ['rules','Get compact TRASH 0.3 grammar and JSON interface'],
+ ['rules','Get compact TRASH 0.4 grammar and JSON interface'],
  ['check','Validate TRASH source and return machine-readable diagnostics'],
  ['compile','Generate real WebAssembly binary, returned as base64'],
  ['run','Compile and run in sandboxed WebAssembly with bounded steps and output'],
  ['pack','Pack keywords/identifiers/whitespace; verify byte-for-byte equivalence']
 ];
-const tools=defs.map(([a,description])=>({name:'trash_'+a,description,inputSchema:a==='rules'?{type:'object',properties:{},additionalProperties:false}:{type:'object',properties:{source:{type:'string',maxLength:24000},...(a==='run'?{calls:{type:'array',maxItems:128,items:{type:'object',properties:{name:{type:'string'},args:{type:'array',items:{type:'integer'}}},required:['name','args']}}}:{})},required:['source'],additionalProperties:false}}));
+const tools=defs.map(([a,description])=>({name:'trash_'+a,description,inputSchema:a==='rules'?{type:'object',properties:{},additionalProperties:false}:{type:'object',properties:{source:{type:'string',maxLength:40000},...(a==='run'?{calls:{type:'array',maxItems:128,items:{type:'object',properties:{name:{type:'string'},args:{type:'array',items:{type:'number'}}},required:['name','args']}}}:{})},required:['source'],additionalProperties:false}}));
 function out(x){process.stdout.write(JSON.stringify(x)+'\n')}
 async function call(msg){
  let result;
  switch(msg.method){
- case 'initialize':result={protocolVersion:['2024-11-05','2025-03-26','2025-06-18'].includes(msg.params?.protocolVersion)?msg.params.protocolVersion:'2025-06-18',capabilities:{tools:{}},serverInfo:{name:'trash-compiler',version:'0.3.1'}};break;
+ case 'initialize':result={protocolVersion:['2024-11-05','2025-03-26','2025-06-18'].includes(msg.params?.protocolVersion)?msg.params.protocolVersion:'2025-06-18',capabilities:{tools:{}},serverInfo:{name:'trash-compiler',version:'0.4.0'}};break;
  case 'ping':result={};break;
  case 'tools/list':result={tools};break;
  case 'tools/call':{
