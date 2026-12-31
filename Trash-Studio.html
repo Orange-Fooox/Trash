@@ -38,7 +38,7 @@ function lex(src){
  }
  add('eof','');return t
 }
-function parse(src){
+function parse(src,links=[]){
  const tokens=lex(src),arrays=new Map(),functions=new Map(),aliases=new Map(),refs=[];let at=0,nest=0,exprDepth=0,cells=0;
  const peek=()=>tokens[at],take=()=>tokens[at++],is=k=>peek().k===k,maybe=k=>is(k)?take():null;
  function need(k,msg='Ожидалось '+k){if(!is(k))throw new TrashError(peek(),msg);return take()}
@@ -159,10 +159,24 @@ function parse(src){
  }
  function body(inner){const a=[];seps();while(!is('eof')&&!is('}')){let s=stmt();if(s)a.push(s);seps()}if(!inner&&!is('eof'))throw new TrashError(peek(),'Лишняя закрывающая }');return a}
  run.body=body(false);
+ // Project imports are signatures, not source stubs. They use the same
+ // arity/type checks as local calls and have no body to inline or export.
+ const external=new Map();
+ for(const {name,params,result} of links){
+  const t=typeof name==='string'?lex(name):[];
+  if(t.length!==2||t[0].k!=='id'||t[0].v!==name||functions.has(name)||aliases.has(name)||
+     arrays.has(name)||external.has(name)||intrinsic.has(name)||typedIntrinsic.has(name)||
+     memops.has(name)||reductions.has(name)||['run','memory','__fuel'].includes(name))
+   throw new TrashError(null,'Invalid or duplicate import: '+name);
+  if(!Array.isArray(params)||params.length>16||[...params,result].some(t=>t!=='i32'&&t!=='f64'))
+   throw new TrashError(null,'Invalid signature: '+name);
+  external.set(name,{name,params,localTypes:params,retType:result})
+ }
+
  for(const {call:r,fn} of refs){
   if(aliases.has(r.name))r.name=aliases.get(r.name);
-  const want=typedIntrinsic.has(r.name)?1:intrinsic.has(r.name)?2:functions.get(r.name)?.params.length;
-  if(want===undefined)unknown(r.t,'Неизвестная функция: ',[...functions.keys(),...aliases.keys(),...intrinsic.keys(),...typedIntrinsic.keys(),...memops.keys(),...reductions],fn);
+  const want=typedIntrinsic.has(r.name)?1:intrinsic.has(r.name)?2:(functions.get(r.name)??external.get(r.name))?.params.length;
+  if(want===undefined)unknown(r.t,'Неизвестная функция: ',[...functions.keys(),...external.keys(),...aliases.keys(),...intrinsic.keys(),...typedIntrinsic.keys(),...memops.keys(),...reductions],fn);
   if(functions.has(r.name))functions.get(r.name).called=true;
   if(want!==r.a.length)throw new TrashError(r.t,'Неверное количество аргументов: '+r.name,{code:'ARITY',fn,want,got:r.a.length})
  }
@@ -186,7 +200,7 @@ function parse(src){
       const [a,b]=typedIntrinsic.get(x.name);expect(x.a[0],a);t=b;hasFloat=true
      }else if(intrinsic.has(x.name))x.a.forEach(a=>expect(a,'i32'));
      else{
-      const q=functions.get(x.name);x.a.forEach((a,i)=>expect(a,q.localTypes[i]));t=q.retType
+      const q=functions.get(x.name)??external.get(x.name);x.a.forEach((a,i)=>expect(a,q.localTypes[i]));t=q.retType
      }
      break;
     case 'un':if(x.op==='!')expect(x.x,'i32');else t=ex(x.x);break;
@@ -215,7 +229,7 @@ function parse(src){
   stmts(f.body);f.hasFloat=hasFloat;
  }
  check(run);for(const f of functions.values())check(f);
- return {run,functions:[...functions.values()],arrays:[...arrays.values()],cells}
+ return {run,functions:[...functions.values()],arrays:[...arrays.values()],cells,...(external.size?{links:[...external.values()]}:{})}
 }
 const enc=new TextEncoder(),dec=new TextDecoder();
 const u=n=>{let v=[];do{let b=n&127;n>>>=7;v.push(b|(n?128:0))}while(n);return v};
@@ -223,9 +237,13 @@ const signed=n=>{let v=[],end=false;n|=0;while(!end){let b=n&127;n>>=7;end=(n===
 const str=s=>{let b=[...enc.encode(s)];return [...u(b.length),...b]},vec=a=>[...u(a.length),...a.flat()],sec=(id,a)=>[id,...u(a.length),...a];
 function generate(ast,genOptions={}){
  const options=genOptions,wt=t=>t==='f64'?0x7c:0x7f;
- const data=[],fnIdx=new Map(ast.functions.map((f,i)=>[f.name,3+i]));let offset=ast.cells*4;
+ const deps=ast.links??[],start=2+deps.length;
+ if((deps.length&&!options.project)||(options.project&&options.autoFuel))throw Error('Project imports require shared fuel');
+ const data=[],fnIdx=new Map(ast.functions.map((f,i)=>[f.name,start+1+i]));
+ deps.forEach((f,i)=>fnIdx.set(f.name,2+i));let offset=ast.cells*4;
  const types=[[0x60,1,0x7f,0],[0x60,2,0x7f,0x7f,0],[0x60,0,0]],arity=new Map();
- const fnTypes=ast.functions.map(f=>{let n=f.params.length,p=f.localTypes.slice(0,n).map(wt),r=wt(f.retType),k=p.join(',')+'>'+r;if(!arity.has(k)){arity.set(k,types.length);types.push([0x60,...u(n),...p,1,r])}return arity.get(k)});
+ const signature=f=>{let n=f.params.length,p=f.localTypes.slice(0,n).map(wt),r=wt(f.retType),k=p.join(',')+'>'+r;if(!arity.has(k)){arity.set(k,types.length);types.push([0x60,...u(n),...p,1,r])}return arity.get(k)};
+ const fnTypes=ast.functions.map(signature);
  const direct=f=>options.autoFuel&&!options.noDirect&&!f.called;
  const small=new Map();
  // Total functions made up solely of short conditional returns. Reads
@@ -248,7 +266,7 @@ function generate(ast,genOptions={}){
   }
   if(f.body.slice(0,-1).every(q=>q.k==='if'&&!q.e.length&&q.b.length===1&&q.b[0].k==='ret'&&total(q.x)&&total(q.b[0].x))&&total(f.body.at(-1).x))small.set(f.name,f.body)
  }
- const fuelIndex=3+ast.functions.length;
+ const fuelIndex=start+1+ast.functions.length;
  const fuelMode=options.fuelMode||(options.autoFuel?'inline':'call');
  const tickOps=[0x23,0,0x41,1,0x6b,0x24,0,0x23,0,0x41,0,0x48,0x04,0x40,0x00,0x0b];
  function fn(f,isRun){
@@ -824,10 +842,12 @@ function generate(ast,genOptions={}){
   const fun=[...u(groups.length),...groups.flatMap(([n,t])=>[...u(n),t]),...code];
   return [...u(fun.length),...fun];
  }
- const fuelBody=[0,...tickOps,0x0b],bodies=[fn(ast.run,true),...ast.functions.map(f=>fn(f,false)),...(fuelMode==='call'?[[...u(fuelBody.length),...fuelBody]]:[])],imports=vec([[...str('trash'),...str('number'),0,0],[...str('trash'),...str('text'),0,1]]);
+ const fuelBody=[0,...tickOps,0x0b],bodies=[fn(ast.run,true),...ast.functions.map(f=>fn(f,false)),...(fuelMode==='call'?[[...u(fuelBody.length),...fuelBody]]:[])],imports=vec([[...str('trash'),...str('number'),0,0],[...str('trash'),...str('text'),0,1],
+  ...deps.map(f=>[...str('link'),...str(f.name),0,...u(signature(f))]),
+  ...(options.project?[[...str('trash'),...str('fuel'),3,0x7f,1]]:[])]);
  const signatures=[2,...fnTypes,...(fuelMode==='call'?[2]:[])];
- const globals=[[0x7f,1,0x41,0,0x0b]];
- const entries=[ast.run,...ast.functions],exportIds=entries.map((_,i)=>i+2);
+ const globals=options.project?[]:[[0x7f,1,0x41,0,0x0b]];
+ const entries=[ast.run,...ast.functions],exportIds=entries.map((_,i)=>i+start);
  const exports=[[...str('run'),0,2],[...str('memory'),2,0],[...str('__fuel'),3,0]];
  if(options.autoFuel){
   // External calls receive fresh fuel. Internal calls always address the
@@ -836,8 +856,8 @@ function generate(ast,genOptions={}){
   exports.push([...str('trash.budget'),3,1]);
   entries.forEach((f,i)=>{
    if(direct(f))return;
-   exportIds[i]=2+bodies.length;
-   const wrapper=[0,0x23,1,0x24,0,...f.params.flatMap((_,j)=>[0x20,...u(j)]),0x10,...u(2+i),0x0b];
+   exportIds[i]=start+bodies.length;
+   const wrapper=[0,0x23,1,0x24,0,...f.params.flatMap((_,j)=>[0x20,...u(j)]),0x10,...u(start+i),0x0b];
    bodies.push([...u(wrapper.length),...wrapper]);
    signatures.push(signatures[i])
   })
@@ -852,7 +872,7 @@ function generate(ast,genOptions={}){
 }
 const name=i=>i<26?String.fromCharCode(97+i):'a'+i;
 function compact(ast,options={arrays:false,functions:false}){
- const reserved=new Set([...reductions,...memops.keys(),...intrinsic.keys(),...typedIntrinsic.keys(),...ast.arrays.map(a=>a.name),...ast.functions.map(f=>f.name)]),counts=new Map();
+ const reserved=new Set([...reductions,...memops.keys(),...intrinsic.keys(),...typedIntrinsic.keys(),...(ast.links??[]).map(f=>f.name),...ast.arrays.map(a=>a.name),...ast.functions.map(f=>f.name)]),counts=new Map();
  function walk(x){if(!x||typeof x!=='object')return;if(x.k==='call')counts.set(x.name,(counts.get(x.name)||0)+1);if(Array.isArray(x))for(const q of x)walk(q);else for(const [k,v]of Object.entries(x))if(k!=='t')walk(v)}
  walk(ast.run.body);for(const f of ast.functions)walk(f.body);
  const alias=new Map(),arrNames=new Map();let cursor=0,seed=options.seed||0,letters='abcdefghijklmnopqrstuvwxyz'.split('');
@@ -863,13 +883,13 @@ function compact(ast,options={arrays:false,functions:false}){
  for(const f of [...ast.functions].sort((a,b)=>(counts.get(b.name)||0)*(b.name.length-1)-(counts.get(a.name)||0)*(a.name.length-1))){
   if(options.functions!==false&&(counts.get(f.name)||0)*(f.name.length-1)>(options.threshold??3)&&f.name.length>2)alias.set(f.name,next())
  }
- const localReserved=new Set([...memops.keys(),...intrinsic.keys(),...typedIntrinsic.keys(),...ast.arrays.map(a=>arrNames.get(a.name)||a.name),...ast.functions.map(f=>f.name)]);const short=[];for(let i=0;short.length<512;i++){const s=nm(i);if(!localReserved.has(s))short.push(s)}
+ const localReserved=new Set([...memops.keys(),...intrinsic.keys(),...typedIntrinsic.keys(),...(ast.links??[]).map(f=>f.name),...ast.arrays.map(a=>arrNames.get(a.name)||a.name),...ast.functions.map(f=>f.name)]);const short=[];for(let i=0;short.length<512;i++){const s=nm(i);if(!localReserved.has(s))short.push(s)}
  const an=n=>arrNames.get(n)||n,fn=n=>alias.get(n)||n;
  function e(x,parent=0){if(x.k==='n')return String(x.v);if(x.k==='float')return x.raw;if(x.k==='v')return short[x.idx];if(x.k==='str')return JSON.stringify(x.v);if(x.k==='arr')return an(x.name)+'['+e(x.i)+']';if(x.k==='memop')return x.name+'('+an(x.array)+','+(x.other?an(x.other.name)+',':'')+x.a.map(a=>e(a)).join(',')+')';if(x.k==='call')return fn(x.name)+'('+x.a.map(a=>e(a)).join(',')+')';if(x.k==='un'){let s=x.op+e(x.x,7);return parent>7?'('+s+')':s}let p=priority[x.op],s=e(x.a,p)+x.op+e(x.b,p+1);return p<parent?'('+s+')':s}
  function b(a){return a.map(s=>{switch(s.k){case'let':return '@'+short[s.idx]+(s.ty==='f64'?':f64':'')+'='+e(s.x)+';';case'set':{const x=s.x,n=short[s.idx];if(x.k==='bin'&&['+','-','*','/','%'].includes(x.op)&&x.a.k==='v'&&x.a.idx===s.idx){if((x.op==='+'||x.op==='-')&&x.b.k==='n'&&x.b.v===1)return n+x.op+x.op+';';return n+x.op+'='+e(x.b)+';'}return n+'='+e(x)+';'}case'astore':return an(s.name)+'['+e(s.i)+']='+e(s.x)+';';case'out':return '>'+e(s.x)+';';case'ret':return '^'+e(s.x)+';';case'drop':return e(s.x)+';';case'loop':return '~'+e(s.x)+'{'+b(s.b)+'}';case'while':return '&'+e(s.x)+'{'+b(s.b)+'}';case'if':return '?'+e(s.x)+'{'+b(s.b)+'}'+(s.e.length?':{'+b(s.e)+'}':'')}}).join('').replace(/;$/,'')}
  return ast.arrays.map(a=>'@'+an(a.name)+'['+a.size+'];').join('')+ast.functions.map(f=>'$'+f.name+(alias.has(f.name)?':'+alias.get(f.name):'')+'('+f.params.map((_,i)=>short[i]+(f.localTypes[i]==='f64'?':f64':'')).join(',')+')'+(f.retType==='f64'?':f64':'')+'{'+b(f.body)+'}').join('')+b(ast.run.body)
 }
-function compile(s,options={}){let ast=parse(s),bytes=generate(ast,options);return {ast,bytes,compact:options.skipCompact?undefined:compact(ast)}}
+function compile(s,options={}){let ast=parse(s,options.links),bytes=generate(ast,options);return {ast,bytes,compact:options.skipCompact?undefined:compact(ast)}}
 function same(a,b){return a.length===b.length&&a.every((x,i)=>x===b[i])}
 function verifyPack(s,options={}){options={...options,skipCompact:false};let r=compile(s,options),p=compile(r.compact,options);if(!same(r.bytes,p.bytes))throw Error('Сжатие изменило бинарник');return r}
 async function createRuntime(bytes,options={}){

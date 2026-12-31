@@ -26,6 +26,8 @@ node trash-ai.cjs --root .
 
 [Протокол и ограничения](AI-SHELL.md) · [Базовые замеры RC1](tests/benchmarks/ai/README.md) · [Trash и Blood на крупных задачах](tests/benchmarks/large/README.md) · [Орлан над горами, 1080p60](tests/benchmarks/flight/README.md)
 
+[Модули и инкрементальная сборка 100 000 строк](PROJECTS.md)
+
 [Навигация 16 384 агентов и смена маршрута](tests/benchmarks/navigation/README.md)
 
 ## Скачать

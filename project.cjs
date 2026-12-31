@@ -1,0 +1,176 @@
+#!/usr/bin/env node
+'use strict';
+const fs=require('node:fs'),path=require('node:path'),T=require('./compiler');
+const fail=message=>{throw Error(message)};
+const record=x=>x!==null&&typeof x==='object'&&!Array.isArray(x);
+function target(s){
+ const a=typeof s==='string'?s.split('.'):[];
+ if(a.length!==2||!a[0]||!a[1])fail('Expected module.function');
+ return a
+}
+function read(file){
+ const root=path.dirname(fs.realpathSync(file)),spec=JSON.parse(fs.readFileSync(file,'utf8'));
+ if(!record(spec?.modules))fail('Expected modules');
+ const sources=new Map();
+ for(const [name,m] of Object.entries(spec.modules)){
+  if(typeof m?.file!=='string'||path.isAbsolute(m.file)||!m.file.endsWith('.trash'))fail('Relative .trash file required');
+  const src=fs.realpathSync(path.resolve(root,m.file)),rel=path.relative(root,src),st=fs.statSync(src);
+  if(!src.endsWith('.trash')||rel.startsWith('..'+path.sep)||path.isAbsolute(rel)||
+     !st.isFile()||st.size>160000)fail('Invalid module path or size: '+name);
+  sources.set(name,fs.readFileSync(src,'utf8'))
+ }
+ return {spec,sources}
+}
+function definition(item,name){
+ const span=item.functions.get(name)?.span;
+ if(!span)fail('Unknown function: '+name);
+ const offset=([line,column])=>{
+  let at=0;
+  for(let j=1;j<line;j++)at=item.source.indexOf('\n',at)+1;
+  return at+column-1
+ };
+ return [offset(span.start),offset(span.end)]
+}
+function compileModule(name,source,links,key){
+ try{
+  const {ast,bytes}=T.compile(source,{project:true,links,skipCompact:true});
+  if(ast.run.body.length)fail('Project modules require explicit functions for executable statements');
+  const functions=new Map(ast.functions.map(f=>[f.name,{
+   params:f.localTypes.slice(0,f.params.length),result:f.retType,span:f.span
+  }]));
+  return {key,source,links,functions,bytes,module:new WebAssembly.Module(bytes)}
+ }catch(e){e.message=name+': '+e.message;throw e}
+}
+function sameExports(a,b){
+ if(a.size!==b.size)return false;
+ for(const [name,f] of a){
+  const g=b.get(name);
+  if(!g||g.result!==f.result||g.params.length!==f.params.length||g.params.some((t,i)=>t!==f.params[i]))return false
+ }
+ return true
+}
+class Project{
+ #items=new Map();
+ #spec;
+ get size(){return this.#items.size}
+ load(file){const {spec,sources}=read(file);return this.build(spec,sources)}
+ build(spec,sources){
+  if(!record(spec?.modules)||!(sources instanceof Map))fail('Expected modules and a source map');
+  const candidate=new Map(),busy=new Set(),changed=[];
+  const visit=name=>{
+   if(candidate.has(name))return candidate.get(name);
+   if(busy.has(name))fail('Dependency cycle: '+[...busy,name].join(' -> '));
+   if(!name||name.includes('.')||!Object.hasOwn(spec.modules,name)||!sources.has(name))fail('Unknown module: '+name);
+   busy.add(name);
+   const m=spec.modules[name],source=sources.get(name);
+   if(!record(m)||!record(m.use??{})||typeof source!=='string')fail('Invalid module: '+name);
+   const links=Object.entries(m.use??{}).map(([local,qualified])=>{
+    const [from,symbol]=target(qualified),sig=visit(from).functions.get(symbol);
+    if(!sig)fail('Unknown import in '+name+': '+qualified);
+    return {name:local,from,symbol,params:sig.params,result:sig.result}
+   });
+   const key=JSON.stringify(links);
+   let item=this.#items.get(name);
+   // Only source and imported signatures affect emitted code. Instances
+   // are linked anew, including when a dependency changed only its body.
+   if(!item||item.source!==source||item.key!==key){
+    item=compileModule(name,source,links,key);
+    changed.push(name)
+   }
+   candidate.set(name,item);busy.delete(name);return item
+  };
+  for(const name of Object.keys(spec.modules))visit(name);
+  const [root,fn]=target(spec.entry);
+  if(!candidate.get(root)?.functions.has(fn))fail('Unknown entry: '+spec.entry);
+  // Publish only after all imports, signatures, binaries and entry are valid.
+  this.#spec=structuredClone(spec);this.#items=candidate;
+  return this.#report(changed)
+ }
+ #report(changed){
+  return {modules:this.size,built:changed,reused:this.size-changed.length,
+   wasmBytes:[...this.#items.values()].reduce((n,m)=>n+m.bytes.length,0)}
+ }
+ #item(name){return this.#items.get(name)??fail('Unknown module: '+name)}
+ bytes(name){return this.#item(name).bytes.slice()}
+ get(qualified){
+  const [mod,fn]=target(qualified),item=this.#item(mod);
+  return item.source.slice(...definition(item,fn))
+ }
+ edit(qualified,from,to){
+  const [mod,fn]=target(qualified),item=this.#item(mod),[begin,end]=definition(item,fn);
+  if(typeof from!=='string'||!from||typeof to!=='string')fail('Expected nonempty search text and replacement');
+  const scope=item.source.slice(begin,end),pos=scope.indexOf(from);
+  if(pos<0||scope.indexOf(from,pos+1)!==-1)fail('Edit must match exactly once inside '+qualified);
+  const at=begin+pos;
+  if(from===to)return this.#report([]);
+  const source=item.source.slice(0,at)+to+item.source.slice(at+from.length);
+  const updated=compileModule(mod,source,item.links,item.key);
+  if(sameExports(item.functions,updated.functions)){
+   // No caller needs type checking. Existing runtimes keep the old snapshot.
+   this.#items=new Map(this.#items);this.#items.set(mod,updated);
+   return this.#report([mod])
+  }
+  const sources=new Map([...this.#items].map(([k,v])=>[k,v.source]));
+  sources.set(mod,source);
+  return this.build(this.#spec,sources)
+ }
+ runtime(maxSteps=50000){
+  if(!Number.isInteger(maxSteps)||maxSteps<1||maxSteps>50000)fail('Expected 1..50000 steps');
+  if(!this.#spec)fail('Build a project first');
+  const items=this.#items,entry=this.#spec.entry,instances=new Map();
+  const fuel=new WebAssembly.Global({value:'i32',mutable:true},0);
+  let output=[],length=0;
+  function push(value){
+   const s=String(value);length+=s.length;
+   if(output.length>=3000||length>65536)fail('Output limit');
+   output.push(s)
+  }
+  function link(name){
+   if(instances.has(name))return instances.get(name);
+   const item=items.get(name),imports=Object.create(null);
+   for(const dep of item.links)imports[dep.name]=link(dep.from)[dep.symbol];
+   const text=(p,n)=>{
+    if(p<0||n<0||n>65536||p+n>ex.memory.buffer.byteLength)fail('Invalid string');
+    push(Buffer.from(ex.memory.buffer,p,n).toString('utf8'))
+   };
+   const ex=new WebAssembly.Instance(item.module,{link:imports,trash:{fuel,number:push,text}}).exports;
+   instances.set(name,ex);return ex
+  }
+  return {call(qualified=entry,...args){
+   const [module,fn]=target(qualified),sig=items.get(module)?.functions.get(fn);
+   if(!sig)fail('Unknown export: '+qualified);
+   if(args.length!==sig.params.length||args.some((x,i)=>!Number.isFinite(x)||
+    (sig.params[i]==='i32'&&(!Number.isInteger(x)||x<-2147483648||x>2147483647))))fail('Invalid arguments');
+   const ex=link(module);
+   output=[];length=0;fuel.value=maxSteps;
+   let value;
+   try{value=ex[fn](...args)}catch(e){if(fuel.value<0)fail('Step limit: '+maxSteps);throw e}
+   return {value,output,steps:maxSteps-fuel.value}
+  }}
+ }
+ request(q){
+  if(!record(q))fail('Expected a request object');
+  switch(q.op){
+   case 'get':return {source:this.get(q.fn)};
+   case 'edit':return this.edit(q.fn,q.from,q.to);
+   case 'run':return this.runtime().call(q.fn,...(q.args??[]));
+   default:fail('Expected get, edit or run')
+  }
+ }
+}
+module.exports={Project};
+if(require.main===module){
+ const project=new Project(),file=process.argv[2];
+ const print=v=>console.log(JSON.stringify(v,(k,x)=>typeof x==='number'&&!Number.isFinite(x)?String(x):x));
+ try{
+  const report=project.load(file);
+  if(process.argv[3]==='--stdio'){
+   print(report);
+   const lines=require('node:readline').createInterface({input:process.stdin,crlfDelay:Infinity});
+   lines.on('line',line=>{
+    try{print(project.request(JSON.parse(line)))}
+    catch(e){print({error:e.message,line:e.line,column:e.column})}
+   })
+  }else print({...report,...project.runtime().call(undefined,...process.argv.slice(3).map(Number))})
+ }catch(e){print({error:e.message,line:e.line,column:e.column});process.exitCode=1}
+}
