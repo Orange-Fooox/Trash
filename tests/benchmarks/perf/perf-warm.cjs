@@ -1,5 +1,5 @@
 const fs=require('fs'),assert=require('assert/strict'),T=require('../../../compiler'),cp=require('child_process');
-const dir='';const cells=T.parse(fs.readFileSync(require('path').join(__dirname,'../../../chess.trash'),'utf8')).cells, size=cells*4;
+const dir='';const cells=T.parse(fs.readFileSync(require('path').join(__dirname,'../../../games/chess/chess.trash'),'utf8')).cells, size=cells*4;
 async function wasmEngine(kind){
  const bytes=fs.readFileSync(require('path').join(__dirname,'chess-'+kind+'.wasm')),x=await T.createRuntime(bytes);
  return {c:(...a)=>x.call(...a).value,snap:()=>new Uint8Array(x.exports.memory.buffer).slice(0,size),restore:b=>new Uint8Array(x.exports.memory.buffer).set(b)};

@@ -41,3 +41,5 @@ python tests/benchmarks/chess/compact-equivalent/verify_python.py
 ```
 
 Второй шаг создаёт локальные `rust.wasm` и `blood.wasm`, которых нет в Git. Исторические отчёты: [шахматы](benchmarks/chess/REPORT-0.3.md) и [исполнение](benchmarks/perf/REPORT-0.3.1.md).
+
+Файлы шахматной игры перенесены в [games/chess](../games/chess/). Команды тестов выше сохраняются.

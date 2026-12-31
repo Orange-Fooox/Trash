@@ -9,10 +9,7 @@ Trash — экспериментальный компилятор компакт
 ## Скачать
 
 - [Trash Studio](https://github.com/Orange-Fooox/Trash/raw/refs/heads/main/Trash-Studio.html) — редактор, компиляция, запуск и экспорт WASM.
-- [Trash Chess](https://github.com/Orange-Fooox/Trash/raw/refs/heads/main/Trash-Chess.html) — автономные шахматы.
 - [Исходники](https://github.com/Orange-Fooox/Trash/archive/refs/heads/main.zip)
-
-- [Trashcraft](games/trashcraft/0.8/README.ru.md) — отдельный игровой клиент в разработке.
 
 ## Для разработчиков
 

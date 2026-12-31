@@ -1,8 +1,8 @@
 process.chdir(__dirname);
 const fs=require('fs'),assert=require('assert/strict'),T=require('../compiler'),cp=require('child_process');
-const dir='benchmarks/chess/compact-equivalent';const cells=T.parse(fs.readFileSync('../chess.trash','utf8')).cells, size=cells*4;
+const dir='benchmarks/chess/compact-equivalent';const cells=T.parse(fs.readFileSync('../games/chess/chess.trash','utf8')).cells, size=cells*4;
 async function wasmEngine(kind){
- if(kind==='trash'){const x=await T.createRuntime(fs.readFileSync('../chess.wasm'));return {c:(...a)=>x.call(...a).value,snap:()=>new Uint8Array(x.exports.memory.buffer).slice(0,size),restore:b=>new Uint8Array(x.exports.memory.buffer).set(b)}}
+ if(kind==='trash'){const x=await T.createRuntime(fs.readFileSync('../games/chess/chess.wasm'));return {c:(...a)=>x.call(...a).value,snap:()=>new Uint8Array(x.exports.memory.buffer).slice(0,size),restore:b=>new Uint8Array(x.exports.memory.buffer).set(b)}}
  const {instance:i}=await WebAssembly.instantiate(fs.readFileSync(dir+'/'+kind+'.wasm'),{}),e=i.exports;e.__wasm_call_ctors?.();let ptr=kind==='rust'?e.alloc_mem():e.blood_alloc(size,16);assert(ptr>0,kind+' memory pointer');return {c:(name,...a)=>e[name](ptr,cells,...a),snap:()=>new Uint8Array(e.memory.buffer,ptr,size).slice(),restore:b=>new Uint8Array(e.memory.buffer,ptr,size).set(b)}
 }
 const sq=s=>'abcdefgh'.indexOf(s[0])+8*(+s[1]-1);

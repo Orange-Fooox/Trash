@@ -1,1 +1,0 @@
-const fs=require('node:fs');const T=require('./compiler');let args=process.argv.slice(2),source=fs.readFileSync('chess.trash','utf8'),r=args.includes('--verify')?T.verifyPack(source):T.compile(source);fs.writeFileSync(args[0]||'chess.wasm',r.bytes)

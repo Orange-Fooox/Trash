@@ -4,8 +4,8 @@ scratch=pathlib.Path(tempfile.mkdtemp(prefix='trash-chess-timed-compact-'))
 env=os.environ.copy();env['BLOOD_CACHE_DIR']=str(scratch/'blood-cache')
 rustc=env.get('RUSTC','rustc');blood=env.get('BLOOD','blood')
 commands={
-'Trash-WASM':lambda i:(['node','build-chess.cjs',str(scratch/f'trash{i}.wasm')],repo,None,scratch/f'trash{i}.wasm'),
-'Trash-WASM-pack':lambda i:(['node','build-chess.cjs',str(scratch/f'trashpack{i}.wasm'),'--verify'],repo,None,scratch/f'trashpack{i}.wasm'),
+'Trash-WASM':lambda i:(['node','games/chess/build-chess.cjs',str(scratch/f'trash{i}.wasm')],repo,None,scratch/f'trash{i}.wasm'),
+'Trash-WASM-pack':lambda i:(['node','games/chess/build-chess.cjs',str(scratch/f'trashpack{i}.wasm'),'--verify'],repo,None,scratch/f'trashpack{i}.wasm'),
 'Rust-WASM':lambda i:([rustc,'--edition=2021','--target','wasm32-unknown-unknown','--crate-type','cdylib','-C','opt-level=3','-C','panic=abort','-C','strip=symbols','-A','warnings','chess.rs','-o',str(scratch/f'rust{i}.wasm')],eq,None,scratch/f'rust{i}.wasm'),
 'Blood-WASM':lambda i:([blood,'build','chessbench.w_reset','--target','wasm32-unknown-unknown','--emit','cdylib','--release','--opt','3','-o',str(scratch/f'blood{i}.wasm')],eq,env,scratch/f'blood{i}.wasm'),
 'Python-bytecode':lambda i:([sys.executable,'-c','import py_compile,sys;py_compile.compile(sys.argv[1],cfile=sys.argv[2],doraise=True)',str(eq/'chess.py'),str(scratch/f'python{i}.pyc')],eq,None,scratch/f'python{i}.pyc')

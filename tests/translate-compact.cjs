@@ -1,5 +1,5 @@
 process.chdir(__dirname);
-const fs=require('fs'),T=require('../compiler'),ast=T.parse(fs.readFileSync('../chess.trash','utf8'));const dir='benchmarks/chess/compact-equivalent';fs.mkdirSync(dir,{recursive:true});
+const fs=require('fs'),T=require('../compiler'),ast=T.parse(fs.readFileSync('../games/chess/chess.trash','utf8'));const dir='benchmarks/chess/compact-equivalent';fs.mkdirSync(dir,{recursive:true});
 function gen(l){const R=l==='rust',B=l==='blood',P=l==='python';let a=[],d=0;const L=s=>a.push(' '.repeat(d)+s),open=s=>{L(s+(P?':':'{'));d++},close=()=>{d--;if(!P)L('}')},ss=s=>L(s+(R?';':''));let name=i=>String.fromCharCode(97+i%26)+(i>=26?Math.floor(i/26):'');const vn=i=>'v'+name(i);const fn=n=>'c_'+n;const mem=(arg='m')=>B?'mut '+arg:arg;const num=n=>B?n+'i32':String(n);const tru=x=>x+'!=0';
  function e(x){
  if(x.k==='n')return num(x.v);if(x.k==='v')return vn(x.idx);if(x.k==='arr')return 'rd('+e(x.i)+','+num(x.base/4)+','+num(x.size)+',m)';
