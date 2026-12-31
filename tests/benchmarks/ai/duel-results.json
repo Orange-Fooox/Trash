@@ -1,0 +1,72 @@
+{
+  "node": "v24.24.0",
+  "arch": "x64",
+  "cpu": "INTEL(R) XEON(R) PLATINUM 8573C",
+  "blood": "blood 0.0.28 (#de7e0ab5, store vintage #b6a0044a)",
+  "rounds": 11,
+  "warmups": 3,
+  "kernels": {
+    "bytes": {
+      "trash": 1572,
+      "control": 1194,
+      "blood": 4760
+    },
+    "perFunctionChecks": 4097,
+    "ms": {
+      "clamp": {
+        "calls": 200000,
+        "trash": 2.092,
+        "control": 2.097,
+        "blood": 1.879
+      },
+      "gcd": {
+        "calls": 200000,
+        "trash": 7.584,
+        "control": 7.75,
+        "blood": 7.186
+      },
+      "ramp": {
+        "calls": 200000,
+        "trash": 3.537,
+        "control": 318.128,
+        "blood": 3.116
+      },
+      "sum": {
+        "calls": 20000,
+        "trash": 3.825,
+        "control": 42.36,
+        "blood": 9.127
+      },
+      "dot": {
+        "calls": 20000,
+        "trash": 8.956,
+        "control": 50.039,
+        "blood": 14.136
+      }
+    }
+  },
+  "chess": {
+    "bytes": {
+      "trash": 14023,
+      "manual": 8087,
+      "blood": 19583
+    },
+    "checks": 2784,
+    "ms": {
+      "trash": 47.215,
+      "manual": 118.537,
+      "blood": 39.437
+    }
+  },
+  "o200k_base": {
+    "kernels": {
+      "trash": 116,
+      "blood": 248
+    },
+    "chess": {
+      "trash": 3032,
+      "compact": 2608,
+      "bloodTranslation": 12861
+    }
+  }
+}

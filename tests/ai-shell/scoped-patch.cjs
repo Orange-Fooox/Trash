@@ -1,0 +1,4 @@
+const assert=require('node:assert/strict'),A=require('../../trash-ai.cjs');
+(async()=>{let s='$f(x){^x+1}\n$g(x){^x+1}',a=await A.request({s,c:[['f',2],['g',2]]});await assert.rejects(()=>A.request({i:a.i,e:[['+1','+9']]}),/exactly once/);
+let b=await A.request({i:a.i,e:[['g','+1','+9']],c:[['f',2],['g',2]]});assert.deepEqual(b.r.map(x=>x[0]),[3,11]);assert.notEqual(a.i,b.i);assert.equal((await A.request({i:a.i,m:'full'})).s,s);assert.equal((await A.request({i:b.i,m:'full'})).s,'$f(x){^x+1}\n$g(x){^x+9}');
+for(const edits of [[['unknown','+1','+2']],[['g','+1','+2']],[['g','+9','+']],[['g','+9','+1'],['f','missing','x']]])await assert.rejects(()=>A.request({i:b.i,e:edits}));assert.deepEqual((await A.request({i:b.i,c:[['g',2]]})).r[0][0],11);console.log('PASS scoped patch resolves duplicate text; invalid edits atomic, originals preserved')})().catch(e=>{console.error(e);process.exitCode=1}).finally(()=>A.close())

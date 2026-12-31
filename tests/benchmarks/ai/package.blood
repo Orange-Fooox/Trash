@@ -1,0 +1,6 @@
+Package {
+ name: "aibench"
+ version: "0.1.0"
+ entry: "aibench.clamp"
+ ffi: Ffi { symbols: ["clamp", "gcd", "ramp", "sum", "dot"] }
+}
