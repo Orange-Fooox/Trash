@@ -20,7 +20,7 @@ async function call(msg){
  case 'tools/call':{
   const name=msg.params?.name;const a=defs.find(([a])=>name==='trash_'+a);
   if(!a)throw Object.assign(new Error('Unknown tool'),{code:-32602});
-  try{let r=await request({action:a[0],source:msg.params.arguments?.source,calls:msg.params.arguments?.calls});result={content:[{type:'text',text:JSON.stringify({ok:true,...r})}]} }catch(e){result={isError:true,content:[{type:'text',text:JSON.stringify({ok:false,error:{message:e.message,line:e.line??null,column:e.column??null,...e.details}})}]}}break
+  try{let r=await request({action:a[0],source:msg.params.arguments?.source,calls:msg.params.arguments?.calls});result={content:[{type:'text',text:JSON.stringify({ok:true,...r})}]} }catch(e){e=require('./compiler.js').explainRuntime(e);result={isError:true,content:[{type:'text',text:JSON.stringify({ok:false,error:{message:e.message,line:e.line??null,column:e.column??null,...e.details}})}]}}break
  }
  default:if(msg.id===undefined)return;throw Object.assign(new Error('Method not found'),{code:-32601});
  }

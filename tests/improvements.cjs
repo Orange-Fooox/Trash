@@ -1,0 +1,80 @@
+'use strict';
+const assert=require('node:assert/strict');
+const T=require('../compiler.js');
+const {request}=require('../trash-cli.cjs');
+
+function fail(src){
+ try{T.compile(src)}catch(e){assert(e instanceof T.TrashError,src);return e}
+ assert.fail('Accepted '+src);
+}
+
+(async()=>{
+ // INT_MIN is writable and packs to the same WASM.
+ const minLit=T.verifyPack('>-2147483648');
+ assert.deepEqual((await T.run(minLit.bytes)).output,['-2147483648']);
+ assert.equal((await T.createRuntime(T.verifyPack('$lo(){^-2147483648}').bytes)).call('lo').value,-2147483648);
+ fail('>2147483648');
+ fail('@x=2147483648');
+
+ // Broader f64 literals that agents commonly emit.
+ for(const [src,want] of [
+  ['@x:f64=1.;>trunc_i32(x)',1],
+  ['@x:f64=.5;>trunc_i32(x+x)',1],
+  ['@x:f64=1e1;>trunc_i32(x)',10],
+  ['@x:f64=1.e1;>trunc_i32(x)',10],
+  ['@x:f64=.5e1;>trunc_i32(x)',5]
+ ]){
+  const r=T.verifyPack(src);
+  assert.equal((await T.run(r.bytes)).output[0],String(want),src);
+ }
+ fail('@x:f64=1e999');
+
+ // Block comments do not change a program and keep line numbers.
+ const commented=T.verifyPack('/* шапка\n   ещё */\n>2+3');
+ assert.deepEqual((await T.run(commented.bytes)).output,['5']);
+ const closed=fail('>1\n/* open');
+ assert.equal(closed.line,2);
+
+ // i32 abs/min/max: total, packable, INT_MIN stays INT_MIN for abs.
+ const nums=T.verifyPack('$clip(x,lo,hi){^min_i32(hi,max_i32(lo,x))}$mag(x){^abs_i32(x)}');
+ const rt=await T.createRuntime(nums.bytes);
+ assert.equal(rt.call('clip',15,0,10).value,10);
+ assert.equal(rt.call('clip',-3,0,10).value,0);
+ assert.equal(rt.call('clip',4,0,10).value,4);
+ assert.equal(rt.call('mag',-9).value,9);
+ assert.equal(rt.call('mag',-2147483648).value,-2147483648);
+ fail('$abs_i32(x){^x}');
+ fail('>min_i32(1)');
+ fail('>min_i32(1.0,2)');
+
+ // Diagnostics stay in Russian and keep TYPE/NAME details for the AI shell.
+ const type=fail('>1.5');
+ assert.match(type.message,/Несовпадение типов/);
+ assert.deepEqual([type.details.code,type.details.want,type.details.got],['TYPE','i32','f64']);
+ assert.equal(fail('>true').details.hint,'1');
+ assert.match(fail('@a[2];>a').message,/индекс/);
+ assert.match(fail('$f(){^1}>f').message,/вызывать/);
+ assert.match(fail('for i<3 { }').message,/цикла for/);
+ assert.match(fail('@a[2];a[0]+=1').message,/массива нет \+=/);
+ assert.equal(fail('>min(1,2)').details.suggest,'min_i32');
+ assert.match(fail('fn a(x:float){return 1}').message,/Неизвестный тип/);
+ assert.match(fail('@x:f64=1e999').message,/конечным/);
+
+ // Host-facing runtime traps are translated without losing RuntimeError.
+ const div=await T.createRuntime(T.compile('>1/0').bytes);
+ try{div.call('run');assert.fail('expected trap')}catch(e){
+  assert.equal(T.explainRuntime(e).message,'Деление на ноль');
+  assert(e instanceof WebAssembly.RuntimeError);
+ }
+ const rem=await T.createRuntime(T.compile('>1%0').bytes);
+ try{rem.call('run');assert.fail('expected trap')}catch(e){
+  assert.equal(T.explainRuntime(e).message,'Остаток от деления на ноль');
+ }
+
+ const cli=await request({action:'run',source:'@x:f64=2.5e1;>trunc_i32(x)'});
+ assert.deepEqual(cli.output,['25']);
+ const ints=await request({action:'run',source:'>max_i32(-3,abs_i32(-8))'});
+ assert.deepEqual(ints.output,['8']);
+
+ console.log(JSON.stringify({status:'PASS_IMPROVEMENTS',intMin:true,f64Literals:true,comments:true,i32Scalar:true,diagnostics:true}));
+})().catch(e=>{console.error(e);process.exit(1)});

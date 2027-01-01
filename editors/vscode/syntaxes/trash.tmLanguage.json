@@ -37,6 +37,11 @@
         {
           "name": "comment.line.number-sign.trash",
           "match": "#.*$"
+        },
+        {
+          "name": "comment.block.trash",
+          "begin": "/\\*",
+          "end": "\\*/"
         }
       ]
     },
@@ -79,7 +84,7 @@
       "patterns": [
         {
           "name": "constant.numeric.float.trash",
-          "match": "(?<![\\p{L}\\p{N}_])\\d+\\.\\d+(?:[eE][+-]?\\d+)?"
+          "match": "(?<![\\p{L}\\p{N}_])(?:\\d+\\.\\d*|\\.\\d+|\\d+[eE][+-]?\\d+)(?:[eE][+-]?\\d+)?"
         },
         {
           "name": "constant.numeric.integer.trash",
@@ -95,7 +100,7 @@
         },
         {
           "name": "support.function.intrinsic.trash",
-          "match": "(?<![\\p{L}\\p{N}_])(?:floor_f64|round_f32|trunc_i32|abs_f64|wwrite|clear|wread|band|bxor|copy|ushr|zero|bor|f64|shl|shr)(?![\\p{L}\\p{N}_])"
+          "match": "(?<![\\p{L}\\p{N}_])(?:floor_f64|round_f32|trunc_i32|abs_f64|abs_i32|min_i32|max_i32|wwrite|clear|wread|band|bxor|copy|ushr|zero|bor|f64|shl|shr|sum_i32|dot_i32|dot_i16)(?![\\p{L}\\p{N}_])"
         }
       ]
     },
