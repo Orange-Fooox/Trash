@@ -63,7 +63,13 @@ function lex(src,overrides){
    i+=j+2;column+=2;continue
   }
   if(c==='"'){m=s.match(/^"(?:[^"\\\r\n]|\\.)*"/u);if(!m)throw new TrashError({line:l,column:p},'Незакрытая строка');let v;try{v=JSON.parse(m[0])}catch{throw new TrashError({line:l,column:p},'Неверная последовательность в строке')}add('str',v,l,p);i+=m[0].length;column+=m[0].length;continue}
-  if(m=s.match(/^(?:\d+\.\d*|\.\d+)(?:[eE][+-]?\d+)?/)||s.match(/^\d+[eE][+-]?\d+/)){let v=Number(m[0]);if(!Number.isFinite(v))throw new TrashError({line:l,column:p},'Литерал f64 должен быть конечным числом');const single=s.slice(m[0].length).match(/^f32(?![\p{L}\p{N}_])/u);if(single&&!Number.isFinite(Math.fround(v)))throw new TrashError({line:l,column:p},'Литерал f32 вне диапазона');add(single?'float32':'float',m[0],l,p);const used=m[0].length+(single?3:0);i+=used;column+=used;continue}
+  if(m=s.match(/^(?:\d+\.\d*|\.\d+)(?:[eE][+-]?\d+)?|^\d+[eE][+-]?\d+|^\d+(?=f(?:32|64)(?![\p{L}\p{N}_]))/u)){
+   const suffix=s.slice(m[0].length).match(/^f(?:32|64)(?![\p{L}\p{N}_])/u)?.[0],single=suffix==='f32',v=Number(m[0]);
+   if(!Number.isFinite(v))throw new TrashError({line:l,column:p},'Литерал f64 должен быть конечным числом');
+   if(single&&!Number.isFinite(Math.fround(v)))throw new TrashError({line:l,column:p},'Литерал f32 вне диапазона');
+   const raw=suffix==='f64'&&!/[.eE]/.test(m[0])?m[0]+'.0':m[0];add(single?'float32':'float',raw,l,p);
+   const used=m[0].length+(suffix?3:0);i+=used;column+=used;continue
+  }
   if(m=s.match(/^0[xX][0-9A-Fa-f]+/)){let v=parseInt(m[0],16);if(!Number.isSafeInteger(v)||v>2147483648)throw new TrashError({line:l,column:p},'Число вне диапазона i32');add('num',v,l,p);i+=m[0].length;column+=m[0].length;continue}
   if(m=s.match(/^\d+/)){let v=Number(m[0]);if(!Number.isInteger(v)||v>2147483648)throw new TrashError({line:l,column:p},'Число вне диапазона i32');add('num',v,l,p);i+=m[0].length;column+=m[0].length;continue}
   if(m=s.match(/^[\p{L}_][\p{L}\p{N}_]*/u)){let v=m[0],k=words.get(v)||'id';add(k,v,l,p);i+=v.length;column+=v.length;continue}
@@ -526,7 +532,7 @@ function parse(src,links=[],overrides){
     case 'astore':expect(q.i,'i32');expect(q.x,q.element);
      if(isFloat(q.element)&&q.op==='%')throw new TrashError(q.t,'Нет остатка f64');break;
     case 'ret':expect(q.x,f.retType);break;
-    case 'out':if(isFloat(ex(q.x)))expect(q.x,'i32');break;
+    case 'out':ex(q.x);break;
     case 'drop':ex(q.x);break;
     case 'if':case 'while':case 'loop':expect(q.x,'i32');stmts(q.b);if(q.e)stmts(q.e);break;
     default:throw new Error('type checker statement '+q.k)
@@ -582,7 +588,9 @@ function generate(ast,genOptions={}){
  const options=genOptions,wt=t=>t==='f64'?0x7c:t==='f32'?0x7d:0x7f;
  const imported=!!options.memoryGroup, pagesForData=Math.max(1,Math.ceil(ast.cells*4/65536));
  if(imported&&!options.project)throw Error('Memory groups require a linked project');
- const deps=ast.links??[],trace=2+deps.length,start=trace+(options.profile?1:0);
+ const printsFloat=body=>body.some(q=>q.k==='out'&&isFloat(q.x.ty)||q.b&&printsFloat(q.b)||q.e&&printsFloat(q.e));
+ const floatOut=printsFloat(ast.run.body)||ast.functions.some(f=>printsFloat(f.body));
+ const deps=ast.links??[],trace=2+deps.length,floatOutIndex=trace+(options.profile?1:0),start=floatOutIndex+(floatOut?1:0);
  if(options.profile&&!options.project)throw Error('Profiling requires a project');
  if((deps.length&&!options.project)||(options.project&&options.autoFuel))throw Error('Project imports require shared fuel');
  const data=[],fnIdx=new Map(ast.functions.map((f,i)=>[f.name,start+1+i]));
@@ -604,6 +612,7 @@ function generate(ast,genOptions={}){
  const types=[[0x60,1,0x7f,0],[0x60,2,0x7f,0x7f,0],[0x60,0,0]],arity=new Map();
  const signature=f=>{let n=f.params.length,p=f.localTypes.slice(0,n).map(wt),r=wt(f.retType),k=p.join(',')+'>'+r;if(!arity.has(k)){arity.set(k,types.length);types.push([0x60,...u(n),...p,1,r])}return arity.get(k)};
  const fnTypes=ast.functions.map(signature);
+ const floatOutType=floatOut?types.push([0x60,1,0x7c,0])-1:0;
  const direct=f=>options.autoFuel&&!options.noDirect&&!f.called;
  const small=new Map();
  // Total functions made up solely of short conditional returns. Reads
@@ -1257,7 +1266,7 @@ function generate(ast,genOptions={}){
   case'ret':e(s.x);finish();break;
   case'out':if(s.x.ty==='str'&&s.x.k!=='str'){
     e(s.x);emit(0x22,...u(temp));icon(4);emit(0x6a);get(temp);emit(0x28,2,0);call(1)
-   }else if(s.x.k==='str'){let bytes=[...enc.encode(s.x.v)];if(offset+bytes.length>(ast.cells<=10000?65536:ast.cells*4+65536))throw new TrashError(null,'Строки не помещаются в память');icon(offset);icon(bytes.length);call(1);data.push([0,0x41,...signed(offset),0x0b,...u(bytes.length),...bytes]);offset+=bytes.length}else{e(s.x);call(0)}break;
+   }else if(s.x.k==='str'){let bytes=[...enc.encode(s.x.v)];if(offset+bytes.length>(ast.cells<=10000?65536:ast.cells*4+65536))throw new TrashError(null,'Строки не помещаются в память');icon(offset);icon(bytes.length);call(1);data.push([0,0x41,...signed(offset),0x0b,...u(bytes.length),...bytes]);offset+=bytes.length}else{e(s.x);if(isFloat(s.x.ty)){if(s.x.ty==='f32')emit(0xbb);call(floatOutIndex)}else call(0)}break;
   case'if':controlDepth++;branch(s);controlDepth--;if(!s.e.length&&alwaysReturns(s.b))assume(s.x,false);break;
   case'loop':{let n=f.locals.size+s.id;
    // Fixed-trip straight-line loop: retain only invariants and exact single-step
@@ -1412,6 +1421,7 @@ function generate(ast,genOptions={}){
  const fuelBody=[0,...tickOps,0x0b],bodies=[fn(ast.run,true),...ast.functions.map(f=>fn(f,false)),...(fuelMode==='call'?[[...u(fuelBody.length),...fuelBody]]:[])],imports=vec([[...str('trash'),...str('number'),0,0],[...str('trash'),...str('text'),0,1],
   ...deps.map(f=>[...str('link'),...str(f.name),0,...u(signature(f))]),
   ...(options.profile?[[...str('trash'),...str('trace'),0,0]]:[]),
+  ...(floatOut?[[...str('trash'),...str('number_f64'),0,...u(floatOutType)]]:[]),
   ...(imported?[[...str('trash'),...str('memory'),2,1,...u(pagesForData),...u(pagesForData)]]:[]),
   ...(options.project?[[...str('trash'),...str('fuel'),3,0x7f,1]]:[])]);
  const signatures=[2,...fnTypes,...(fuelMode==='call'?[2]:[])];
@@ -1480,8 +1490,8 @@ function verifyPack(s,options={}){
 }
 async function createRuntime(bytes,options={}){
  let instance,output=[],steps=0,siz=0,max=Math.max(1,Math.min(50000,Math.floor(Number(options.maxSteps)||50000)));
- function push(s){s=String(s);siz+=s.length;if(output.length>=3000||siz>65536)throw Error('Лимит вывода');output.push(s)}
- const inst=await WebAssembly.instantiate(bytes,{trash:{number:push,text:(p,n)=>{if(p<0||n<0||p+n>instance.exports.memory.buffer.byteLength||n>65536)throw Error('Невалидная строка');push(dec.decode(new Uint8Array(instance.exports.memory.buffer,p,n)))},tick:()=>{if(++steps>max)throw Error('Лимит шагов: '+max)}}});instance=inst instanceof WebAssembly.Instance?inst:inst.instance;
+ function push(s){s=Object.is(s,-0)?'-0':String(s);siz+=s.length;if(output.length>=3000||siz>65536)throw Error('Лимит вывода');output.push(s)}
+ const inst=await WebAssembly.instantiate(bytes,{trash:{number:push,number_f64:push,text:(p,n)=>{if(p<0||n<0||p+n>instance.exports.memory.buffer.byteLength||n>65536)throw Error('Невалидная строка');push(dec.decode(new Uint8Array(instance.exports.memory.buffer,p,n)))},tick:()=>{if(++steps>max)throw Error('Лимит шагов: '+max)}}});instance=inst instanceof WebAssembly.Instance?inst:inst.instance;
  const fuel=instance.exports.__fuel,budget=instance.exports['trash.budget'];
  if(budget)budget.value=max;
  return {call(name,...args){

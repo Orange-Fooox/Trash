@@ -12,7 +12,7 @@ function runtime(items,entry,maxSteps,profiler,state){
   const fuel=new WebAssembly.Global({value:'i32',mutable:true},0);
   let output=[],length=0,trace=[];
   function push(value){
-   const s=String(value);length+=s.length;
+   const s=Object.is(value,-0)?'-0':String(value);length+=s.length;
    if(output.length>=3000||length>65536)fail('Output limit');
    output.push(s)
   }
@@ -31,7 +31,7 @@ function runtime(items,entry,maxSteps,profiler,state){
     push(Buffer.from(ex.memory.buffer,p,n).toString('utf8'))
    };
    let mod=item.module;
-   const trash={fuel,number:push,text};
+   const trash={fuel,number:push,number_f64:push,text};
    if(item.memoryGroup){
     const n=Math.max(1,Math.ceil(item.cells*4/65536));
     if(!groups.has(item.memoryGroup))groups.set(item.memoryGroup,new WebAssembly.Memory({initial:n,maximum:n}));

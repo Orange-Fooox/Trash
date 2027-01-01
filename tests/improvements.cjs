@@ -51,7 +51,7 @@ function fail(src){
  fail('>min_i32(1.0,2)');
 
  // Diagnostics stay in Russian and keep TYPE/NAME details for the AI shell.
- const type=fail('>1.5');
+ const type=fail('@x:i32=1.5');
  assert.match(type.message,/Несовпадение типов/);
  assert.deepEqual([type.details.code,type.details.want,type.details.got],['TYPE','i32','f64']);
  assert.equal((await T.run(T.verifyPack('>true;>false;>истина;>ложь').bytes)).output.join(','),'1,0,1,0');
