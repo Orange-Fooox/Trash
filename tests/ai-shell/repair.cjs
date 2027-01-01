@@ -1,7 +1,7 @@
 'use strict';
 const assert=require('node:assert/strict'),fs=require('node:fs'),path=require('node:path');
 const {execFileSync}=require('node:child_process');
-const T=require('../../compiler'),A=require('../../trash-ai.cjs'),TOK=require('../../tokenizer-client.cjs');
+const T=require('../../compiler'),A=require('../../trash-ai.cjs'),TOK=require('../../src/ai/tokenizer-client.cjs');
 const request=A.request;
 function errorOf(src){
  try{T.parse(src)}catch(e){assert(e instanceof T.TrashError);return e}

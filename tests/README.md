@@ -29,7 +29,7 @@ node tests/chess-browser-test.cjs
 
 ## R48–R54
 
-[Справочник, сборка и ограничения](../LANGUAGE.md). Для нативной проверки под Windows используй Developer PowerShell x64, под Linux нужны cc и objcopy.
+[Справочник, сборка и ограничения](../docs/LANGUAGE.md). Для нативной проверки под Windows используй Developer PowerShell x64, под Linux нужны cc и objcopy.
 
 ~~~sh
 node tests/projects/x64-checked.cjs

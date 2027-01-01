@@ -1,7 +1,7 @@
 'use strict';
 const assert=require('node:assert/strict');
 const {Project}=require('../../project.cjs');
-const {inputs,shrink}=require('../../properties.cjs');
+const {inputs,shrink}=require('../../src/project/properties.cjs');
 const gen=()=>[...inputs([[-2147483648,2147483647],[3,5]],500,19)];
 assert.deepEqual(gen(),gen());assert.notDeepEqual(gen()[4],gen()[7]);
 assert.deepEqual(shrink([-601,233],[[ -1000,0],[2,500]],([a,b])=>a<=-9&&b>=5).args,[-9,5]);

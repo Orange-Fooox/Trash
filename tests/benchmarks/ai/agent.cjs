@@ -2,10 +2,10 @@
 // Optional argument: path to a clean 0.5 candidate checkout.
 const fs=require('node:fs'),path=require('node:path'),assert=require('node:assert/strict');
 const root=path.resolve(__dirname,'../../..'),baseline=process.argv[2]&&path.resolve(process.argv[2]);
-const apps={},TOK=require('../../../tokenizer-client.cjs');
+const apps={},TOK=require('../../../src/ai/tokenizer-client.cjs');
 for(const [name,dir] of Object.entries({current:root,baseline})){
  if(!dir)continue;
- require(path.join(dir,'tokenizer-client.cjs')).configure('tiktoken');
+ require(path.join(dir,fs.existsSync(path.join(dir,'src/ai/tokenizer-client.cjs'))?'src/ai/tokenizer-client.cjs':'tokenizer-client.cjs')).configure('tiktoken');
  apps[name]=require(path.join(dir,'trash-ai.cjs'))
 }
 const source=fs.readFileSync(path.join(root,'games/chess/chess.trash'),'utf8');

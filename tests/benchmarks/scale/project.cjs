@@ -1,6 +1,6 @@
 'use strict';
 const fs=require('node:fs'),os=require('node:os'),path=require('node:path'),assert=require('node:assert/strict');
-const {Project}=require('../../../project.cjs'),tok=require('../../../tokenizer-client.cjs');
+const {Project}=require('../../../project.cjs'),tok=require('../../../src/ai/tokenizer-client.cjs');
 const count=100,entry='m99.rule42',target='m34.rule42',input=37;
 const spec={entry,modules:{}},sources=new Map();
 function generate(dir){

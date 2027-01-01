@@ -4,66 +4,62 @@
 
 **Язык программирования для людей и искусственного интеллекта.**
 
-![Язык программирования: Trash (.trash)](art/language-trash.svg)
+Версия **0.7.0 RC2 (R55)** · [Справочник](docs/LANGUAGE.md) · [Документация](docs/README.md) · [Apache-2.0](LICENSE)
 
-Trash — экспериментальный компилятор компактного синтаксиса в WebAssembly. Поддерживает ввод на русском, английском и китайском языках, функции, массивы, условия, циклы, целые i32 и явно типизированные дробные f64, диагностику ошибок. Не требует нейросети или платного API для компиляции.
+Автор: [Orange-Fooox](https://github.com/Orange-Fooox) · Участник разработки: [Алиса (ИИ)](docs/CONTRIBUTORS.md)
 
-Литерал `-2147483648`, записи f64 `1.`, `.5`, `1e3`, комментарии `/* ... */` и функции `abs_i32` / `min_i32` / `max_i32` / `clamp_i32` входят в язык. Для ИИ также принимаются `true`/`false`, hex `0x10`, `else if` и `a[i]+=e`. Пример: `node examples/core/run.cjs`. Все основные проверки: `node tests/run.cjs`.
+Trash — экспериментальный язык с компактным синтаксисом, компиляцией в WebAssembly и инструментами для работы ИИ с кодом. Поддерживает русский, английский и китайский синтаксис. Компиляция работает локально, без обращения к платным API.
 
-Условия распространения кода Trash — [Apache-2.0](LICENSE). Компоненты третьих сторон сохраняют свои уведомления и условия.
+## Возможности
 
-Сборка и тесты рассчитаны на Node 24. Команда `npm test` проверяет ядро. Для AI Shell установи `python -m pip install -r requirements-ai.txt` и запусти `npm run test:ai`. Если команда python3 недоступна, укажи путь к интерпретатору в TRASH_TOKENIZER_PYTHON.
+- Функции, массивы, условия, циклы, строки, целые числа `i32` и дробные `f64`, `f32`.
+- Типизированные массивы, проверка границ, SIMD-операции для `f32` в WASM.
+- Самокомпилятор на Trash, нативный backend x64 для поддерживаемого подмножества.
+- AI Shell: карта зависимостей, точный подсчёт токенов, адресные правки с проверкой и возможность запросить полный контекст.
+- Редактор Trash Studio, расширение VS Code, JSONL CLI и MCP.
 
-## R48–R54 · [Справочник языка](LANGUAGE.md)
+Поддержка `f32` пока доступна в основном WASM-компиляторе, но не в самокомпиляторе и нативном x64 backend. [Детали и ограничения](docs/LANGUAGE.md).
 
-- [Самокомпилятор на Trash](selfhost/compiler.trash) собирает собственный исходник в WASM. Для проверки запусти `node selfhost/parity.cjs`.
-- [Пример для Windows и Linux x64](examples/native/score.trash) собирается командой `node native.cjs examples/native/score.trash score score.exe`. В Windows нужны MSVC и Windows SDK. Запусти `./score.exe 8`, программа выведет 68.
-- Структуры, строки, массивы f64, глобальные скаляры, break/continue, обобщённые функции и анализ эффектов доступны в основном компиляторе. Границы поддержки нативной сборки и самокомпилятора перечислены в справочнике.
-- Модульные проекты поддерживают общую память, обработку срезов в воркерах и генерацию тестов с уменьшением входов для воспроизведения ошибки.
+## Быстрый старт
 
-## Проверяемые правки и x64 · r39–r45
-
-Запусти `node examples/verified/demo.cjs` на Node.js 24. Демо покажет, как сохранить ошибку инвентаря в тест, отклонить сломанную правку, обновить функцию во время игры и сравнить скорость двух реализаций.
-
-[Команды, протокол и ограничения](VERIFIED.md) · [Модульные проекты](PROJECTS.md)
-
-## Trash 0.7 RC2 для ИИ
-
-В этой ветке доступны поиск функций по русским, английским и китайским именам, точные координаты ошибок, повторная проверка по ID черновика и операции над векторами i32 и упакованными i16. Для обоих форматов можно задать независимые смещения в двух массивах.
+Требуется Node.js 24 или новее.
 
 ```sh
-python3 -m pip install -r requirements-ai.txt
+node examples/core/run.cjs
+npm test
+```
+
+Для AI Shell:
+
+```sh
+python -m pip install -r requirements-ai.txt
 node trash-ai.cjs --root .
 ```
 
-Проверка через JSONL
+Если команда `python3` недоступна, укажи путь к Python в переменной `TRASH_TOKENIZER_PYTHON`.
 
-```json
-{"s":"$f(test){^tset}","m":"check"}
-{"i":1856660544795674,"e":[[1,11,"tset","test"]],"c":[["f",42]]}
-```
+[Открыть Trash Studio](https://github.com/Orange-Fooox/Trash/raw/refs/heads/main/Trash-Studio.html) · [Скачать исходники](https://github.com/Orange-Fooox/Trash/archive/refs/heads/main.zip)
 
-Во второй строке используется поле `draft` из первой ошибки. Ответ содержит 42. Обе строки должны попасть в один процесс.
+## Структура проекта
 
-[Протокол и ограничения](AI-SHELL.md) · [Базовые замеры RC1](tests/benchmarks/ai/README.md) · [Trash и Blood на крупных задачах](tests/benchmarks/large/README.md) · [Орлан над горами, 1080p60](tests/benchmarks/flight/README.md)
+| Папка | Назначение |
+| --- | --- |
+| [src/](src/) | Внутренние модули компилятора, AI и среды выполнения |
+| [selfhost/](selfhost/) | Самокомпилятор на Trash |
+| [docs/](docs/) | Справочник, инструкции, сведения об участниках |
+| [studio/](studio/) | Шаблон редактора |
+| [editors/](editors/) | Интеграции с редакторами |
+| [examples/](examples/) | Примеры кода |
+| [tests/](tests/) | Тесты и воспроизводимые измерения |
+| [games/](games/) | Отдельные проекты |
+| [art/](art/) | Оформление |
 
-[Модули и инкрементальная сборка 100 000 строк](PROJECTS.md)
+В корне остаются публичные точки входа: `compiler.js`, `trash-cli.cjs`, `trash-ai.cjs`, `trash-mcp.cjs`, `native.cjs`, `x64.cjs`, `project.cjs`, готовая Studio и файлы установки.
 
-[100 000 агентов и миллион блоков](tests/benchmarks/scale/simulation/README.md)
+## Документация
 
-[Внимание и кеш K/V](tests/benchmarks/scale/attention/README.md)
-
-[Навигация 16 384 агентов и смена маршрута](tests/benchmarks/navigation/README.md)
-
-## Скачать
-
-- [Trash Studio](https://github.com/Orange-Fooox/Trash/raw/refs/heads/main/Trash-Studio.html) — редактор, компиляция, запуск и экспорт WASM.
-- [Исходники](https://github.com/Orange-Fooox/Trash/archive/refs/heads/main.zip)
-
-## Для разработчиков
-
-- [Краткий синтаксис](AI-COMPACT.txt) · [Правила для ИИ и MCP](AI-RULES.md) · [Подсветка Trash в VS Code](editors/vscode/README.md)
-- [Компилятор на самом Trash](selfhost).
-- Компилятор: `compiler.js`. JSONL: `node trash-cli.cjs`. MCP STDIO: `node trash-mcp.cjs`.
-- Версия AI Shell **0.7.0-rc.2**. Прежние CLI и MCP сохраняют версию протокола 0.4.0.
-- [Проверки и воспроизведение](tests/README.md).
+- [Язык](docs/LANGUAGE.md)
+- [AI Shell](docs/AI-SHELL.md)
+- [Правила ИИ и MCP](docs/AI-RULES.md)
+- [VS Code](editors/vscode/README.md)
+- [Лицензия](LICENSE)

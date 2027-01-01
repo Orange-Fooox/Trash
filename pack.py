@@ -1,5 +1,5 @@
 from pathlib import Path
-p=Path('studio.template.html').read_text()
+p=Path('studio/studio.template.html').read_text()
 assert p.count('__COMPILER__')==1
 s=Path('compiler.js').read_text()
 assert '</script' not in s

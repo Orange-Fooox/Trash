@@ -4,7 +4,7 @@
 // fuel. EAX carries expression results, ECX and EDX are scratch registers.
 // After the ABI prologue, R8D and R9D can hold two hot root locals. Inlined
 // functions use disjoint scratch offsets and never allocate these registers.
-const {parse} = require('./compiler.js');
+const {parse} = require('../../compiler.js');
 const STATUS = Object.freeze({ok:0,invalid:1,fuel:2,bounds:3,divisionByZero:4,overflow:5});
 const DATA = 18; // result, fuel, 16 arguments, then persistent arrays
 const opcodes = new Map(Object.entries({

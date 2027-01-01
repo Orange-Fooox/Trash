@@ -1,8 +1,8 @@
 #!/usr/bin/env node
 'use strict';
 const fs=require('node:fs'),path=require('node:path'),T=require('./compiler');
-const {profile}=require('./profile.cjs');
-const {Suite,normalize,run}=require('./regression.cjs');
+const {profile}=require('./src/project/profile.cjs');
+const {Suite,normalize,run}=require('./src/project/regression.cjs');
 const crypto=require('node:crypto');
 const digest=v=>crypto.createHash('sha256').update(v).digest('hex');
 function publish(file,data){
@@ -12,7 +12,7 @@ function publish(file,data){
 }
 const fail=message=>{throw Error(message)};
 const record=x=>x!==null&&typeof x==='object'&&!Array.isArray(x);
-const {runtime,target}=require('./project-runtime.cjs');
+const {runtime,target}=require('./src/project/project-runtime.cjs');
 function read(file){
  const root=path.dirname(fs.realpathSync(file)),spec=JSON.parse(fs.readFileSync(file,'utf8'));
  if(!record(spec?.modules))fail('Expected modules');
@@ -243,7 +243,7 @@ class Project{
  profile(test){return profile(this,(n,profiler)=>this.#runtime(n,profiler),test)}
  runtime(maxSteps=50000){
   const snapshot=this.#items,rt=this.#runtime(maxSteps);
-  rt.fork=job=>require('./slices.cjs').fork(snapshot,rt,job);
+  rt.fork=job=>require('./src/project/slices.cjs').fork(snapshot,rt,job);
   return rt
  }
  // Live sessions are explicit. Ordinary runtime() snapshots never change.
@@ -273,7 +273,7 @@ class Project{
  }
  parallel(jobs,workers){
   if(!this.#spec)fail('Build a project first');
-  return require('./parallel.cjs').parallel(this.#items,this.#spec.entry,jobs,workers)
+  return require('./src/project/parallel.cjs').parallel(this.#items,this.#spec.entry,jobs,workers)
  }
  #compatible(next){
   for(const [name,item] of this.#items){
@@ -287,7 +287,7 @@ class Project{
   // A faster unrelated trace must never authorize an unmeasured edit.
   const measured=new Set(this.profile(test).functions.map(row=>row.fn));
   const options={candidates,auto,source:auto?this.get(auto):null};
-  const {items,report}=require('./tune.cjs').tune(this.#items,test,this.#suite.list(),options,edits=>{
+  const {items,report}=require('./src/project/tune.cjs').tune(this.#items,test,this.#suite.list(),options,edits=>{
    const {next}=this.#stage(edits);
    for(const edit of edits)if(!measured.has(edit.fn))fail('Function not exercised: '+edit.fn);
    this.#compatible(next);
@@ -299,7 +299,7 @@ class Project{
  request(q){
   if(!record(q))fail('Expected a request object');
   switch(q.op){
-   case 'fuzz':return require('./properties.cjs').fuzz(this,q);
+   case 'fuzz':return require('./src/project/properties.cjs').fuzz(this,q);
    case 'tune':return this.tune(q);
    case 'parallel':return this.parallel(q.jobs,q.workers);
    case 'live':return (this.#session??=this.live()).call(q.fn,...(q.args??[]));
@@ -355,7 +355,7 @@ if(require.main===module){
    print(report);
    const lines=require('node:readline').createInterface({input:process.stdin,crlfDelay:Infinity});
    (async()=>{
-    const counter=process.argv.includes('--tokens',4)?require('./tokenizer-client.cjs'):null;
+    const counter=process.argv.includes('--tokens',4)?require('./src/ai/tokenizer-client.cjs'):null;
     try{
      for await(const line of lines){
       let reply;

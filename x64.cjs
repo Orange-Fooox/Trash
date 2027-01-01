@@ -132,7 +132,7 @@ function compileCheckedObject(source,fn,format,symbol=fn,options={}) {
   if (!['elf','coff'].includes(format)) throw Error('Expected elf or coff');
   if (typeof symbol!=='string' || !/^[A-Za-z_][A-Za-z_0-9]*$/.test(symbol))
     throw Error('Supply an ASCII C symbol');
-  const {text,layout} = require('./x64-checked.cjs').emitChecked(source,fn,format==='coff',options);
+  const {text,layout} = require('./src/native/x64-checked.cjs').emitChecked(source,fn,format==='coff',options);
   const bytes = format==='coff'?coff(text,symbol):elf(text,symbol);
   return {bytes,layout};
 }

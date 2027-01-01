@@ -2,7 +2,7 @@
 const {createHash} = require('node:crypto');
 const {normalize,run,json} = require('./regression.cjs');
 const {runtime,target} = require('./project-runtime.cjs');
-const T = require('./compiler');
+const T = require('../../compiler.js');
 
 // Match an entire function: two zero-initialized locals, a constant length
 // reduction over a proven in-bounds array, then return the accumulator.

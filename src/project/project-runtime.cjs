@@ -1,5 +1,5 @@
 'use strict';
-const T=require('./compiler');
+const T=require('../../compiler.js');
 const fail=message=>{throw Error(message)};
 function target(s){
  const a=typeof s==='string'?s.split('.'):[];
