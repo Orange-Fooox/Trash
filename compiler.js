@@ -940,7 +940,10 @@ function generate(ast,genOptions={}){
    let n=0;
    for(const q of list){
     n+=1+extra(q.x);
-    if(q.k==='astore')n+=extra(q.i);
+    if(q.k==='astore'){
+     if(q.op==='/'||q.op==='%')return -1; // traps must expose consumed fuel
+     n+=extra(q.i)
+    }
     else if(q.k==='if'){
      const a=bound(q.b),z=bound(q.e);if(a<0||z<0)return -1;
      n+=Math.max(a,z)
