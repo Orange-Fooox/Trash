@@ -286,6 +286,7 @@ class Project{
  request(q){
   if(!record(q))fail('Expected a request object');
   switch(q.op){
+   case 'fuzz':return require('./properties.cjs').fuzz(this,q);
    case 'tune':return this.tune(q);
    case 'parallel':return this.parallel(q.jobs,q.workers);
    case 'live':return (this.#session??=this.live()).call(q.fn,...(q.args??[]));

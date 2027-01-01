@@ -1,0 +1,18 @@
+'use strict';
+const assert=require('node:assert/strict');
+const {Project}=require('../../project.cjs');
+const {inputs,shrink}=require('../../properties.cjs');
+const gen=()=>[...inputs([[-2147483648,2147483647],[3,5]],500,19)];
+assert.deepEqual(gen(),gen());assert.notDeepEqual(gen()[4],gen()[7]);
+assert.deepEqual(shrink([-601,233],[[ -1000,0],[2,500]],([a,b])=>a<=-9&&b>=5).args,[-9,5]);
+const project=new Project();
+project.build({entry:'m.f',modules:{m:{file:'m.trash'}}},new Map([['m','$f(x){^x+(x>10)}$ref(x){^x}$divide(x){^5/x}']]));
+const q={op:'fuzz',fn:'m.f',oracle:'m.ref',ranges:[[0,9000]],seed:32};
+const failure=project.request(q);
+assert.deepEqual(failure.args,[11]);assert(failure.testId);assert.equal(project.request(q).testId,failure.testId);
+assert.equal(project.request({op:'replay'}).ok,false);
+project.request({op:'patch',edits:[{fn:'m.f',from:'x+(x>10)',to:'x'}]});
+assert(project.request(q).ok);assert(project.request({op:'replay'}).ok);
+assert.deepEqual(project.request({...q,fn:'m.divide'}).args,[0]);
+assert.throws(()=>project.request({...q,ranges:[[1,-1]]}));
+console.log('PASS deterministic generation, shrinking, trap capture, replay and repair');
