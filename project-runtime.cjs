@@ -60,7 +60,7 @@ function runtime(items,entry,maxSteps,profiler,state){
    const row=JSON.parse(item.layout).find(x=>x[0]===array);
    if(!row||!Number.isInteger(start)||!Number.isInteger(count)||start<0||count<0||start>row[2]-count)
     fail('Invalid slice');
-   const type=row[3]==='f64'?Float64Array:Int32Array;
+   const type=row[3]==='f64'?Float64Array:row[3]==='f32'?Float32Array:Int32Array;
    return new type(link(name).memory.buffer,row[1]+type.BYTES_PER_ELEMENT*start,count)
   },call(qualified=entry,...args){
    const [module,fn]=target(qualified),sig=items.get(module)?.functions.get(fn);

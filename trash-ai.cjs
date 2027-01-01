@@ -3,7 +3,7 @@
 const T=require('./compiler');
 const readline=require('node:readline'),G=require('./graph.cjs'),fs=require('node:fs'),path=require('node:path'),crypto=require('node:crypto'),TOK=require('./tokenizer-client.cjs');
 // Session-local, bounded immutable compiled programs; numeric content fingerprints are stable on reload.
-const RULES='i32 default. @x=1;@a[8];a[i]=x;x=expr;x++;x+=e;>expr;>"text";$f(x){^expr} f(2);~n{…} &e{…} ?e{…}:{…}. ;/newline. Comments // # /* */. i32 min -2147483648. :f64 types, e.g. $f(x:f64):f64{^x/2.0}. Literals 1.0, 1., .5, 1e3. f64(x),trunc_i32,floor_f64,abs_f64,round_f32,abs_i32,min_i32,max_i32,clamp_i32. true/false=1/0. Hex 0x10. else if. a[i]+=e. + - * / % == != < > <= >= && || !. band/bor/bxor/shl/shr/ushr. Global i32 arrays. sum_i32(a,start,n), dot_i32(a,b,i,n) or (a,b,i,j,n). dot_i16 same, signed halfword offsets, low half first. Checked, n steps. 50k steps/call.';
+const RULES='i32 default. @x=1;@a[8];a[i]=x;x=expr;x++;x+=e;>expr;>"text";$f(x){^expr} f(2);~n{…} &e{…} ?e{…}:{…}. ;/newline. Comments // # /* */. i32 min -2147483648. :f32/:f64 types; f32 literals 1.0f32, e.g. $f(x:f64):f64{^x/2.0}. Literals 1.0, 1., .5, 1e3. f64(x),trunc_i32,floor_f64,abs_f64,round_f32, i32_to_f32, to_f32, to_f64, trunc_i32_f32, sqrt_f32, clamp_f32, norm3_f32, abs_i32,min_i32,max_i32,clamp_i32. true/false=1/0. Hex 0x10. else if. a[i]+=e. + - * / % == != < > <= >= && || !. band/bor/bxor/shl/shr/ushr. Global i32 arrays. sum_i32(a,start,n), dot_i32(a,b,i,n) or (a,b,i,j,n). dot_i16 same, signed halfword offsets, low half first. Checked, n steps. 50k steps/call.';
 let root=null,lastCount=null;function setRoot(p){root=fs.realpathSync(p);if(!fs.statSync(root).isDirectory())throw Error('Root must be directory')}
 function readSource(p){if(!root)fail('Project root not configured');if(typeof p!=='string'||path.isAbsolute(p)||!p.endsWith('.trash'))fail('Relative .trash file required');const within=f=>{const rel=path.relative(root,f);if(!rel||rel==='..'||rel.startsWith('..'+path.sep)||path.isAbsolute(rel))fail('Outside project root');return f};
  const f=within(fs.realpathSync(within(path.resolve(root,p))));
@@ -146,7 +146,7 @@ async function request(q){
  let calls=q.c??[['run']];if(!Array.isArray(calls)||calls.length<1||calls.length>128)fail('Calls: 1..128');
  const sig=new Map(r.ast.functions.map(f=>[f.name,f.localTypes.slice(0,f.params.length)]));sig.set('run',[]);
  // Validate entire batch before running; new WASM instance per request, no cross-request mutable program state.
- for(const c of calls){if(!Array.isArray(c)||!sig.has(c[0])||c.length!==sig.get(c[0]).length+1||!c.slice(1).every((x,j)=>typeof x==='number'&&Number.isFinite(x)&&(sig.get(c[0])[j]==='f64'||Number.isInteger(x)&&x>=-2147483648&&x<=2147483647)))fail('Invalid call: '+c?.[0])}
+ for(const c of calls){if(!Array.isArray(c)||!sig.has(c[0])||c.length!==sig.get(c[0]).length+1||!c.slice(1).every((x,j)=>typeof x==='number'&&Number.isFinite(x)&&(['f64','f32'].includes(sig.get(c[0])[j])||Number.isInteger(x)&&x>=-2147483648&&x<=2147483647)))fail('Invalid call: '+c?.[0])}
  let module=modules.get(r);if(!module){module=T.attachMap(await WebAssembly.compile(r.bytes),r.bytes);modules.set(r,module)}
  let runtime=await T.createRuntime(module),total=0,n=0,out=[];
  for(const c of calls){const v=runtime.call(c[0],...c.slice(1));total+=v.steps;n+=v.output.join('').length;if(total>250000||n>65536)fail('Request limit');out.push([value(v.value),v.output,v.steps])}

@@ -1,4 +1,4 @@
-# Trash AI Shell 0.7 RC1
+# Trash AI Shell 0.7 RC2
 
 ## Исправление ошибки без пересылки исходника
 

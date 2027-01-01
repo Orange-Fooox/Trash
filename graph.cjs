@@ -3,7 +3,7 @@
 function graph(ast){
  const names=new Set(ast.functions.map(f=>f.name));
  function deps(f){let calls=new Set(),arrays=new Set();function visit(x){if(!x||typeof x!=='object')return;if(x.k==='call'&&names.has(x.name))calls.add(x.name);if(x.k==='arr'||x.k==='astore')arrays.add(x.name);if(x.k==='memop'){arrays.add(x.array);if(x.other)arrays.add(x.other.name)}if(Array.isArray(x))x.forEach(visit);else for(const [k,v] of Object.entries(x))if(k!=='t'&&k!=='span')visit(v)}visit(f.body);return {calls:[...calls].sort(),arrays:[...arrays].sort()}}
- const rows=ast.functions.map(f=>({name:f.name,sig:f.name+'('+f.params.map((p,i)=>p+(f.localTypes[i]==='f64'?':f64':'')).join(',')+')'+(f.retType==='f64'?':f64':''),...deps(f),span:f.span}));
+ const rows=ast.functions.map(f=>({name:f.name,sig:f.name+'('+f.params.map((p,i)=>p+(['f32','f64'].includes(f.localTypes[i])?':'+f.localTypes[i]:'')).join(',')+')'+(['f32','f64'].includes(f.retType)?':'+f.retType:''),...deps(f),span:f.span}));
  return {arrays:ast.arrays.map(a=>a.name+'['+a.size+']'),rows,run:deps(ast.run)}
 }
 function map(g){return {a:[...g.arrays],f:g.rows.map(x=>x.sig+(x.calls.length?'>'+x.calls.join(','):'')+(x.arrays.length?'@'+x.arrays.join(','):'')),run:{calls:[...g.run.calls],arrays:[...g.run.arrays]}}}
