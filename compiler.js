@@ -534,6 +534,8 @@ function locate(err,bytes,limit){
 }
 function generate(ast,genOptions={}){
  const options=genOptions,wt=t=>t==='f64'?0x7c:0x7f;
+ const imported=!!options.memoryGroup, pagesForData=Math.max(1,Math.ceil(ast.cells*4/65536));
+ if(imported&&!options.project)throw Error('Memory groups require a linked project');
  const deps=ast.links??[],trace=2+deps.length,start=trace+(options.profile?1:0);
  if(options.profile&&!options.project)throw Error('Profiling requires a project');
  if((deps.length&&!options.project)||(options.project&&options.autoFuel))throw Error('Project imports require shared fuel');
@@ -1305,6 +1307,7 @@ function generate(ast,genOptions={}){
  const fuelBody=[0,...tickOps,0x0b],bodies=[fn(ast.run,true),...ast.functions.map(f=>fn(f,false)),...(fuelMode==='call'?[[...u(fuelBody.length),...fuelBody]]:[])],imports=vec([[...str('trash'),...str('number'),0,0],[...str('trash'),...str('text'),0,1],
   ...deps.map(f=>[...str('link'),...str(f.name),0,...u(signature(f))]),
   ...(options.profile?[[...str('trash'),...str('trace'),0,0]]:[]),
+  ...(imported?[[...str('trash'),...str('memory'),2,1,...u(pagesForData),...u(pagesForData)]]:[]),
   ...(options.project?[[...str('trash'),...str('fuel'),3,0x7f,1]]:[])]);
  const signatures=[2,...fnTypes,...(fuelMode==='call'?[2]:[])];
  const globals=options.project?[]:[[0x7f,1,0x41,0,0x0b]];
@@ -1326,9 +1329,10 @@ function generate(ast,genOptions={}){
  exports[0]=[...str('run'),0,...u(exportIds[0])];
  ast.functions.forEach((f,i)=>exports.push([...str(f.name),0,...u(exportIds[1+i])]));
  const pages=Math.max(1,Math.ceil(offset/65536));
+ if(imported&&data.length)throw new TrashError(null,'Shared modules cannot initialize globals or static text');
  const trailer=data.length?sec(11,vec(data)):[];
  const bytes=new Uint8Array([0,97,115,109,1,0,0,0,...sec(1,vec(types)),...sec(2,imports),
-  ...sec(3,vec(signatures.map(u))),...sec(5,[1,1,...u(pages),...u(pages)]),
+  ...sec(3,vec(signatures.map(u))),...(imported?[]:sec(5,[1,1,...u(pages),...u(pages)])),
   ...sec(6,vec(globals)),...sec(7,vec(exports)),...sec(10,vec(bodies)),...trailer]);
  let end=bytes.length-trailer.length;
  const map=new Map();

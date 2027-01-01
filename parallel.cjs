@@ -24,7 +24,7 @@ async function parallel(snapshot,entry,jobs,workers=Math.min(availableParallelis
   if (tests.reduce((n,t)=>n+t.calls.length,0)>16384) throw Error('Too many calls');
   const groups = Array.from({length:Math.min(workers,jobs.length)},()=>[]);
   tests.forEach((t,i)=>groups[i%groups.length].push([i,t]));
-  const items = new Map([...snapshot].map(([name,{module,functions,links}])=>[name,{module,functions,links}]));
+  const items = new Map([...snapshot].map(([name,{module,functions,links,memoryGroup,cells,layout}])=>[name,{module,functions,links,memoryGroup,cells,layout}]));
   const pool = [], results = Array(jobs.length);
   try {
     const threads = await Promise.all(groups.map(group=>new Promise((resolve,reject)=>{

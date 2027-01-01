@@ -36,16 +36,16 @@ function definition(item,name){
  };
  return [offset(span.start),offset(span.end)]
 }
-function compileModule(name,source,links,key){
+function compileModule(name,source,links,key,memoryGroup){
  try{
-  const {ast,bytes}=T.compile(source,{project:true,links,skipCompact:true});
+  const {ast,bytes}=T.compile(source,{project:true,links,skipCompact:true,memoryGroup});
   if(ast.functions.some(f=>f.params.some((_,i)=>f.localTypes[i]==='str')||f.retType==='str'))fail('String handles cannot cross module boundaries');
   if(ast.run.body.length)fail('Project modules require explicit functions for executable statements');
   const functions=new Map(ast.functions.map(f=>[f.name,{
    params:f.localTypes.slice(0,f.params.length),result:f.retType,span:f.span
   }]));
   const layout=JSON.stringify(ast.arrays.map(a=>[a.name,a.base,a.size,a.ty]));
-  return {key,source,links,functions,bytes,module:new WebAssembly.Module(bytes),layout,cells:ast.cells}
+  return {key,source,links,functions,bytes,memoryGroup,module:new WebAssembly.Module(bytes),layout,cells:ast.cells}
  }catch(e){e.message=name+': '+e.message;throw e}
 }
 function sameExports(a,b){
@@ -143,17 +143,19 @@ class Project{
     if(!sig)fail('Unknown import in '+name+': '+qualified);
     return {name:local,from,symbol,params:sig.params,result:sig.result}
    });
-   const key=JSON.stringify(links);
+   const group=m.memory;
+   if(group!==undefined&&(typeof group!=='string'||!/^[a-zA-Z_][a-zA-Z0-9_]{0,63}$/.test(group)))fail('Invalid memory group');
+   const key=JSON.stringify([links,group]);
    let item=this.#items.get(name);
    const hit=this.#disk?.get(name);
-   if(hit&&hit.imports===digest(key)){
+   if(!group&&hit&&hit.imports===digest(key)){
     const functions=new Map(hit.signatures.map(([fn,params,result])=>[fn,{params,result}]));
     item={key,source,links,bytes:hit.bytes,functions}
    }
    // Only source and imported signatures affect emitted code. Instances
    // are linked anew, including when a dependency changed only its body.
    if(!item||item.source!==source||item.key!==key){
-    item=compileModule(name,source,links,key);
+    item=compileModule(name,source,links,key,group);
     changed.push(name)
    }
    candidate.set(name,item);busy.delete(name);return item
@@ -161,6 +163,12 @@ class Project{
   for(const name of Object.keys(spec.modules))visit(name);
   const [root,fn]=target(spec.entry);
   if(!candidate.get(root)?.functions.has(fn))fail('Unknown entry: '+spec.entry);
+  const groups=new Map();
+  for(const item of candidate.values())if(item.memoryGroup){
+   const g=item.memoryGroup;
+   if(groups.has(g)&&groups.get(g)!==item.layout)fail('Conflicting memory layout: '+g);
+   groups.set(g,item.layout)
+  }
   // Publish only after all imports, signatures, binaries and entry are valid.
   this.#spec=structuredClone(spec);this.#items=candidate;
   return this.#report(changed)
@@ -221,7 +229,8 @@ class Project{
   const at=begin+pos;
   if(from===to)return this.#report([]);
   const source=item.source.slice(0,at)+to+item.source.slice(at+from.length);
-  const updated=compileModule(mod,source,item.links,item.key);
+  const updated=compileModule(mod,source,item.links,item.key,item.memoryGroup);
+  if(item.memoryGroup&&item.layout!==updated.layout)fail('Shared layout change requires a full rebuild');
   if(sameExports(item.functions,updated.functions)){
    // No caller needs type checking. Existing runtimes keep the old snapshot.
    this.#items=new Map(this.#items);this.#items.set(mod,updated);
@@ -232,7 +241,11 @@ class Project{
   return this.build(this.#spec,sources)
  }
  profile(test){return profile(this,(n,profiler)=>this.#runtime(n,profiler),test)}
- runtime(maxSteps=50000){return this.#runtime(maxSteps)}
+ runtime(maxSteps=50000){
+  const snapshot=this.#items,rt=this.#runtime(maxSteps);
+  rt.fork=job=>require('./slices.cjs').fork(snapshot,rt,job);
+  return rt
+ }
  // Live sessions are explicit. Ordinary runtime() snapshots never change.
  #session;
  live(maxSteps=50000){

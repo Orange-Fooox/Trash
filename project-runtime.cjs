@@ -8,7 +8,7 @@ function target(s){
 }
 function runtime(items,entry,maxSteps,profiler,state){
   if(!Number.isInteger(maxSteps)||maxSteps<1||maxSteps>50000)fail('Expected 1..50000 steps');
-  const instances=state?.instances??new Map();
+  const instances=state?.instances??new Map(),groups=new Map();
   const fuel=new WebAssembly.Global({value:'i32',mutable:true},0);
   let output=[],length=0;
   function push(value){
@@ -26,8 +26,13 @@ function runtime(items,entry,maxSteps,profiler,state){
    };
    let mod=item.module;
    const trash={fuel,number:push,text};
+   if(item.memoryGroup){
+    const n=Math.max(1,Math.ceil(item.cells*4/65536));
+    if(!groups.has(item.memoryGroup))groups.set(item.memoryGroup,new WebAssembly.Memory({initial:n,maximum:n}));
+    trash.memory=groups.get(item.memoryGroup)
+   }
    if(profiler){
-    mod=new WebAssembly.Module(T.compile(item.source,{project:true,links:item.links,skipCompact:true,profile:true}).bytes);
+    mod=new WebAssembly.Module(T.compile(item.source,{project:true,memoryGroup:item.memoryGroup,links:item.links,skipCompact:true,profile:true}).bytes);
     trash.trace=profiler.bind(name,item.functions,fuel)
    }
    const ex=new WebAssembly.Instance(mod,{link:imports,trash}).exports;
@@ -43,7 +48,15 @@ function runtime(items,entry,maxSteps,profiler,state){
    }
    delete state.previous
   }
-  return {call(qualified=entry,...args){
+  return {slice(qualified,start,count){
+   const [name,array]=target(qualified),item=items.get(name);
+   if(!item?.layout)fail('Unknown module or layout');
+   const row=JSON.parse(item.layout).find(x=>x[0]===array);
+   if(!row||!Number.isInteger(start)||!Number.isInteger(count)||start<0||count<0||start>row[2]-count)
+    fail('Invalid slice');
+   const type=row[3]==='f64'?Float64Array:Int32Array;
+   return new type(link(name).memory.buffer,row[1]+type.BYTES_PER_ELEMENT*start,count)
+  },call(qualified=entry,...args){
    const [module,fn]=target(qualified),sig=items.get(module)?.functions.get(fn);
    if(!sig)fail('Unknown export: '+qualified);
    if(args.length!==sig.params.length||args.some((x,i)=>!Number.isFinite(x)||
