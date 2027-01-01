@@ -18,7 +18,7 @@ const imm = n=>[n&255,(n>>>8)&255,(n>>>16)&255,n>>>24];
 
 function emitChecked(source, name, win, {optimize=true}={}) {
   const ast = parse(source);
-  if (ast.arrays.some(a=>a.initial!==undefined||a.ty==='f64')) unsupported('typed or initialized memory');
+  if (ast.arrays.some(a=>a.ty==='f64')) unsupported('f64 memory');
   if (ast.functions.some(f=>f.localTypes.includes('str')||f.retType==='str')) unsupported('string handles');
   const functions = new Map(ast.functions.map(f=>[f.name,f]));
   const root = functions.get(name);
@@ -270,19 +270,21 @@ function emitChecked(source, name, win, {optimize=true}={}) {
           statements(s.b,ctx,t);if(!optimize||s.e.length) branch(done);
           mark(otherwise);statements(s.e,ctx,t);mark(done);break;
         }
+        case 'break': branch(ctx.exit);break;
+        case 'continue': branch(ctx.next);break;
         case 'loop': {
           const loop=Symbol(),done=Symbol();
           expression(s.x,ctx,t);test();branch(done,0x8e); // skip count <= 0
           store(t);
           if (optimize) fillLoop(s,ctx,done);
-          mark(loop);tick();statements(s.b,ctx,t+1);
+          const next=Symbol();mark(loop);tick();statements(s.b,{...ctx,exit:done,next},t+1);mark(next);
           emit(0x41,0xff,0x8a,...address(t));branch(loop,0x85);
           mark(done);break;
         }
         case 'while': {
           const loop=Symbol(),done=Symbol();
           mark(loop);tick();jumpFalse(s.x,ctx,t,done);
-          statements(s.b,ctx,t);branch(loop);mark(done);break;
+          statements(s.b,{...ctx,exit:done,next:loop},t);branch(loop);mark(done);break;
         }
         default: unsupported(s.k);
       }
@@ -330,7 +332,7 @@ function emitChecked(source, name, win, {optimize=true}={}) {
   return {text:Buffer.from(code),layout:{
     abi:'trash-checked-i32-v1',words,arity:root.params.length,
     result:0,remaining:1,args:2,data:DATA,cells:ast.cells,status:STATUS,
-    arrays:ast.arrays.map(a=>({name:a.name,offset:DATA+a.base/4,size:a.size}))
+    arrays:ast.arrays.map(a=>({name:a.name,offset:DATA+a.base/4,size:a.size,...(a.initial!==undefined?{initial:a.initial}:{})}))
   }};
 }
 module.exports = {emitChecked};

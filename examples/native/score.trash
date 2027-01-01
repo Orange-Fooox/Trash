@@ -1,0 +1,13 @@
+@bonus=5;
+@points[8];
+$score(n){
+ @i=0;
+ ~n{
+  ?i>=8{break}
+  points[i]+=i*2;
+  i++;
+  ?i==3{continue}
+  points[i-1]+=1
+ }
+ ^sum_i32(points,0,i)+bonus
+}

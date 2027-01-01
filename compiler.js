@@ -16,7 +16,7 @@ const priority={'||':1,'&&':2,'==':3,'!=':3,'<':4,'>':4,'<=':4,'>=':4,'+':5,'-':
 function reservedFn(name){return ['run','memory','__fuel'].includes(name)||intrinsic.has(name)||typedIntrinsic.has(name)||memops.has(name)||i32Scalar.has(name)}
 function lex(src){
  if(typeof src!=='string'||src.length>40000)throw new TrashError(null,'Исходник больше 40 000 символов или не текст');
- let t=[],i=0,line=1,column=1;function add(k,v,l=line,c=column){t.push({k,v,line:l,column:c});if(t.length>20000)throw new TrashError(t.at(-1),'Слишком много токенов')}
+ let t=[],i=0,line=1,column=1;function add(k,v,l=line,c=column){t.push({k,v,line:l,column:c});if(t.length>32000)throw new TrashError(t.at(-1),'Слишком много токенов')}
  while(i<src.length){let s=src.slice(i),c=src[i],l=line,p=column,m;
   if(c==='\r'){i++;column++;continue}if(c==='\n'){add(';',';',l,p);i++;line++;column=1;continue}if(/\s/.test(c)){i++;column++;continue}
   if(s.startsWith('//')||c==='#'){let n=s.indexOf('\n');if(n===-1)break;i+=n;column+=n;continue}
