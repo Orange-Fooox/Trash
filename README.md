@@ -55,7 +55,7 @@ node trash-ai.cjs --root .
 
 Если команда `python3` недоступна, укажи путь к Python в переменной `TRASH_TOKENIZER_PYTHON`.
 
-[Скачать автономную Trash Studio](https://github.com/Orange-Fooox/Trash/raw/refs/heads/candidate/r56-r59-20270101/Trash-Studio.html) · [Скачать исходники](https://github.com/Orange-Fooox/Trash/archive/refs/heads/candidate/r56-r59-20270101.zip)
+[Скачать автономную Trash Studio](https://github.com/Orange-Fooox/Trash/raw/refs/heads/main/Trash-Studio.html) · [Скачать исходники](https://github.com/Orange-Fooox/Trash/archive/refs/heads/main.zip)
 
 [Быстрый старт Studio и однофайловый CLI](docs/QUICKSTART.md) · [Автономный Linux x64 CLI](docs/LINUX-SEA.md) · [Обсуждения](https://github.com/Orange-Fooox/Trash/discussions).
 
