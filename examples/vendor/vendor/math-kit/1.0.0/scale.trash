@@ -1,0 +1,1 @@
+$timesFive(n){^n*5}

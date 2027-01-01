@@ -25,6 +25,8 @@ const scripts=[
  'tests/ai-shell/array-proof-random.cjs',
  'tests/projects/test.cjs',
  'tests/projects/disk.cjs',
+ 'tests/projects/vendor.cjs',
+ 'tests/parser-fuzz.cjs',
  'tests/projects/verified.cjs',
  'examples/verified/demo.cjs',
  'examples/core/run.cjs'

@@ -14,17 +14,19 @@ const fail=message=>{throw Error(message)};
 const record=x=>x!==null&&typeof x==='object'&&!Array.isArray(x);
 const {runtime,target}=require('./src/project/project-runtime.cjs');
 function read(file){
- const root=path.dirname(fs.realpathSync(file)),spec=JSON.parse(fs.readFileSync(file,'utf8'));
- if(!record(spec?.modules))fail('Expected modules');
- const sources=new Map(),paths=new Map();
- for(const [name,m] of Object.entries(spec.modules)){
+ const root=path.dirname(fs.realpathSync(file)),input=JSON.parse(fs.readFileSync(file,'utf8'));
+ if(!record(input?.modules))fail('Expected modules');
+ const {spec,sources,paths,readonly}=require('./src/project/vendor.cjs').resolveVendor(root,input);
+ for(const [name,m] of Object.entries(input.modules)){
   if(typeof m?.file!=='string'||path.isAbsolute(m.file)||!m.file.endsWith('.trash'))fail('Relative .trash file required');
   const src=fs.realpathSync(path.resolve(root,m.file)),rel=path.relative(root,src),st=fs.statSync(src);
   if(!src.endsWith('.trash')||rel.startsWith('..'+path.sep)||path.isAbsolute(rel)||
      !st.isFile()||st.size>160000)fail('Invalid module path or size: '+name);
+  if(Object.hasOwn(input,'dependencies')&&(rel.toLowerCase()==='vendor'||rel.toLowerCase().startsWith('vendor'+path.sep)))
+   fail('Root module cannot alias a vendor file: '+name);
   paths.set(name,src);sources.set(name,fs.readFileSync(src,'utf8'))
  }
- return {spec,sources,paths}
+ return {spec,sources,paths,readonly}
 }
 function definition(item,name){
  const span=item.functions.get(name)?.span;
@@ -67,7 +69,7 @@ class Project{
  // File writes are opt-in and limited to one atomic replacement.
  static apply(file,request,cases){
   if(!['patch','tune'].includes(request?.op))fail('Expected patch or tune');
-  const {spec,sources,paths}=read(file),project=new Project({cases});
+  const {spec,sources,paths,readonly}=read(file),project=new Project({cases});
   project.build(spec,sources);
   const report=project.request(request);
   if(!report.applied)return {...report,written:false};
@@ -75,6 +77,7 @@ class Project{
   if(!changed.length)return {...report,written:false};
   if(changed.length!==1)fail('Disk apply requires a single changed source file');
   const name=changed[0],dest=paths.get(name);
+  if(readonly.has(name))throw Object.assign(Error('Vendor module is read-only on disk: '+name),{code:'PACKAGE_READONLY'});
   if([...paths.values()].filter(f=>f===dest).length!==1)fail('Multiple modules refer to the same file');
   const lock=dest+'.lock',tmp=dest+'.'+crypto.randomUUID()+'.tmp',fd=fs.openSync(lock,'wx');
   try{
@@ -95,7 +98,8 @@ class Project{
   const {spec,sources}=read(file),project=new Project();
   fs.mkdirSync(out,{recursive:true});
   const index=path.join(out,'trash-build.json');
-  const version=digest(fs.readFileSync(__filename))+digest(fs.readFileSync(require.resolve('./compiler')));
+  const version=digest(fs.readFileSync(__filename))+digest(fs.readFileSync(require.resolve('./compiler')))+
+   digest(fs.readFileSync(require.resolve('./src/project/vendor.cjs')));
   const srcKeys=new Map([...sources].map(([name,s])=>[name,digest(s)]));
   const identity=digest(JSON.stringify([version,spec,[...srcKeys]]));
   let previous;
@@ -372,5 +376,5 @@ if(require.main===module){
     }finally{counter?.close()}
    })().catch(e=>{print({error:e.message});process.exitCode=1})
   }else print({...report,...project.runtime().call(undefined,...process.argv.slice(3).map(Number))})
- }catch(e){print({error:e.message,line:e.line,column:e.column});process.exitCode=1}
+ }catch(e){print({error:e.message,line:e.line,column:e.column,...(e.code?.startsWith('PACKAGE_')?{code:e.code}:{})});process.exitCode=1}
 }

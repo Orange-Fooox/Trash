@@ -1,0 +1,9 @@
+{
+  "entry": "app.score",
+  "dependencies": {
+    "math": {"name": "math-kit", "version": "1.0.0"}
+  },
+  "modules": {
+    "app": {"file": "app.trash", "use": {"reward": "math/points.bonus"}}
+  }
+}

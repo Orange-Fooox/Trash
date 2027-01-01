@@ -1,0 +1,8 @@
+{
+  "name": "math-kit",
+  "version": "1.0.0",
+  "modules": {
+    "scale": {"file": "scale.trash"},
+    "points": {"file": "points.trash", "use": {"mul": "scale.timesFive"}}
+  }
+}
