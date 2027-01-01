@@ -1,5 +1,10 @@
 name: Trash Studio candidate
 on:
+  push:
+    branches: ['candidate/r56-r59-20270101', main]
+    paths: ['compiler.js', 'trash-cli.cjs', 'src/limits.cjs', 'studio/**', 'Trash-Studio.html', 'release/**', 'tests/playground-release.cjs', 'tests/studio-browser-test.cjs', '.github/workflows/playground.yml', 'package.json']
+  pull_request:
+    paths: ['compiler.js', 'trash-cli.cjs', 'src/limits.cjs', 'studio/**', 'Trash-Studio.html', 'release/**', 'tests/playground-release.cjs', 'tests/studio-browser-test.cjs', '.github/workflows/playground.yml', 'package.json']
   workflow_dispatch:
     inputs:
       deploy:
@@ -42,7 +47,7 @@ jobs:
         with:
           path: dist/playground
   deploy:
-    if: github.ref == 'refs/heads/main' && inputs.deploy
+    if: github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main' && inputs.deploy
     needs: build
     runs-on: ubuntu-latest
     permissions:

@@ -27,6 +27,13 @@ const fizz='1\n2\nFizz\n4\nBuzz\nFizz\n7\n8\nFizz\nBuzz\n11\nFizz\n13\n14\nFizzB
  const runCLI=f=>lines(cp.execFileSync(process.execPath,[f],{cwd:core,input:requests,encoding:'utf8'}));
  const baseline=runCLI(path.join(root,'trash-cli.cjs')),packed=runCLI(path.join(core,'trash.cjs'));
  assert.deepEqual(packed,baseline,'Portable CLI must preserve original JSON protocol');
+ const limitRequests=[{id:7,action:'check',source:'$a(){^1}$b(){^2}'},{id:8,action:'check',source:'$a(){^1}$b(){^2}$c(){^3}'},{id:9,action:'run',source:'&1{}'}].map(x=>JSON.stringify(x)).join('\n')+'\n';
+ const runBounded=f=>lines(cp.execFileSync(process.execPath,[f,'--max-functions=2','--max-steps=9'],{cwd:core,input:limitRequests,encoding:'utf8'}));
+ const bound=runBounded(path.join(core,'trash.cjs'));
+ assert.deepEqual(bound,runBounded(path.join(root,'trash-cli.cjs')));
+ assert(bound[0].warnings.some(w=>w.code==='LIMIT_FUNCTIONS_NEAR'));
+ assert.equal(bound[1].error.code,'LIMIT_FUNCTIONS');
+ assert.equal(bound[2].error.code,'FUEL');
  assert.deepEqual(packed[0].output,['Привет, Trash!']);assert.equal(packed[1].output.join('\n'),fizz);
  assert.equal(packed[2].error.code,'NAME');assert.equal(packed[2].error.suggest,'input');assert.deepEqual(packed[3].output,['42']);
  assert(WebAssembly.validate(Buffer.from(packed[4].wasmBase64,'base64')));
@@ -64,7 +71,7 @@ const fizz='1\n2\nFizz\n4\nBuzz\nFizz\n7\n8\nFizz\nBuzz\n11\nFizz\n13\n14\nFizzB
   const download=await fetch(prefix+'Trash-Studio.html');
   assert.equal(download.status,200);assert.equal(sha(Buffer.from(await download.arrayBuffer())),manifest.studioSha256);
   if(coreOnly){
-   console.log(JSON.stringify({ok:true,version:manifest.version,inlineUiLogic:true,localHttpExact:true,portableCliRequests:packed.length,examples:3,sha256:manifest.studioSha256,realBrowser:'not tested in core-only mode'}));return;
+   console.log(JSON.stringify({ok:true,version:manifest.version,inlineUiLogic:true,localHttpExact:true,portableCliRequests:packed.length+bound.length,examples:3,sha256:manifest.studioSha256,realBrowser:'not tested in core-only mode'}));return;
   }
   const {chromium}=require('playwright');
   browser=await chromium.launch({executablePath:process.env.CHROME_BIN||undefined,args:['--no-sandbox']});
@@ -95,6 +102,6 @@ const fizz='1\n2\nFizz\n4\nBuzz\nFizz\n7\n8\nFizz\nBuzz\n11\nFizz\n13\n14\nFizzB
   assert.equal(await offline.locator('#output').textContent(),'Привет, Trash!');
   assert(await offline.evaluate(()=>document.documentElement.scrollWidth<=window.innerWidth),'Mobile horizontal overflow');
   assert.deepEqual(errors,[]);assert(requestsSeen.every(u=>u.startsWith(prefix)),requestsSeen);
-  console.log(JSON.stringify({ok:true,version:manifest.version,firstResultMs,offlineDownloaded:true,mobile:true,wasmDownload:true,repair:true,examples:3,portableCliRequests:packed.length,networkRequests:requestsSeen.length,externalRequests:0,pageErrors:errors,sha256:manifest.studioSha256}));
+  console.log(JSON.stringify({ok:true,version:manifest.version,firstResultMs,offlineDownloaded:true,mobile:true,wasmDownload:true,repair:true,examples:3,portableCliRequests:packed.length+bound.length,networkRequests:requestsSeen.length,externalRequests:0,pageErrors:errors,sha256:manifest.studioSha256}));
  }finally{if(browser)await browser.close();if(server)await new Promise(resolve=>server.close(resolve))}
 })().catch(e=>{console.error(e);process.exitCode=1}).finally(()=>fs.rmSync(temp,{recursive:true,force:true}));

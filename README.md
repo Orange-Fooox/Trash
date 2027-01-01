@@ -22,7 +22,9 @@
 - AI Shell: карта зависимостей, точный подсчёт токенов, адресные правки с проверкой и возможность запросить полный контекст.
 - Редактор Trash Studio, расширение VS Code, JSONL CLI и MCP.
 
-Поддержка `f32` пока доступна в основном WASM-компиляторе, но не в самокомпиляторе и нативном x64 backend. [Детали и ограничения](docs/LANGUAGE.md).
+Поддержка `f32` доступна в WASM, самокомпиляторе и проверяемом нативном x64-подмножестве; границы ABI и типов описаны в [справочнике](docs/LANGUAGE.md).
+
+Поддерживаются настраиваемые лимиты основной реализации (до 80 000 UTF-16 единиц, 64 000 токенов лексера, 448 функций), предупреждения и локальные зависимости с точными версиями. [Настройки](docs/LANGUAGE.md#настраиваемые-лимиты) · [Пакеты](docs/PACKAGES.md).
 
 ## Быстрый старт
 
@@ -53,7 +55,9 @@ node trash-ai.cjs --root .
 
 Если команда `python3` недоступна, укажи путь к Python в переменной `TRASH_TOKENIZER_PYTHON`.
 
-[Открыть Trash Studio](https://github.com/Orange-Fooox/Trash/raw/refs/heads/main/Trash-Studio.html) · [Скачать исходники](https://github.com/Orange-Fooox/Trash/archive/refs/heads/main.zip)
+[Скачать автономную Trash Studio](https://github.com/Orange-Fooox/Trash/raw/refs/heads/main/Trash-Studio.html) · [Скачать исходники](https://github.com/Orange-Fooox/Trash/archive/refs/heads/main.zip)
+
+[Быстрый старт Studio и однофайловый CLI](docs/QUICKSTART.md).
 
 ## Структура проекта
 

@@ -5,10 +5,11 @@ const fs=require('node:fs'),path=require('node:path'),crypto=require('node:crypt
 const root=path.resolve(__dirname,'..'),read=name=>fs.readFileSync(path.join(root,name),'utf8');
 const sha=s=>crypto.createHash('sha256').update(s).digest('hex');
 function bundleCLI(){
- const compiler=read('compiler.js'),release=JSON.parse(read('package.json')).version,cli=read('trash-cli.cjs').replace(/^#![^\n]*\n/,'');
- const imports="T=require('./compiler.js')",version="const release=require('./package.json').version;";
- for(const s of [imports,version])assert.equal(cli.split(s).length,2,'CLI interface changed: '+s);
- return '#!/usr/bin/env node\n\'use strict\';\nconst embeddedTrash=(()=>{const module={exports:{}};const exports=module.exports;\n'+compiler+'\nreturn module.exports;})();\n'+cli.replace(imports,'T=embeddedTrash').replace(version,'const release='+JSON.stringify(release)+';');
+ const compiler=read('compiler.js'),limits=read('src/limits.cjs'),release=JSON.parse(read('package.json')).version,cli=read('trash-cli.cjs').replace(/^#![^\n]*\n/,'');
+ const imports="T=require('./compiler.js')",version="const release=require('./package.json').version;",policy="H=require('./src/limits.cjs')",limitImport="T=require('../compiler.js')";
+ for(const key of [imports,version,policy])assert.equal(cli.split(key).length,2,'CLI interface changed: '+key);
+ assert.equal(limits.split(limitImport).length,2,'Limit policy interface changed');
+ return "#!/usr/bin/env node\n'use strict';\nconst embeddedTrash=(()=>{const module={exports:{}};const exports=module.exports;\n"+compiler+"\nreturn module.exports;})();\nconst embeddedLimits=(()=>{const module={exports:{}};const exports=module.exports;\n"+limits.replace(limitImport,'T=embeddedTrash')+"\nreturn module.exports;})();\n"+cli.replace(imports,'T=embeddedTrash').replace(policy,'H=embeddedLimits').replace(version,'const release='+JSON.stringify(release)+';');
 }
 function writeBundle(output){
  const dir=path.resolve(output);fs.mkdirSync(dir,{recursive:false});
@@ -25,7 +26,7 @@ function writeBundle(output){
   'https://github.com/Orange-Fooox/Trash',''].join('\n'),{flag:'wx',encoding:'utf8'});
  fs.mkdirSync(path.join(dir,'examples'));
  for(const name of ['hello','fizzbuzz','repair','repaired'])fs.writeFileSync(path.join(dir,'examples',name+'.trash'),read('examples/quickstart/'+name+'.trash'),{flag:'wx',encoding:'utf8'});
- const manifest={version,core:'JSONL CLI',runtime:'Node.js >=24',cliSha256:sha(cli),compilerSha256:sha(read('compiler.js')),cliBytes:Buffer.byteLength(cli)};
+ const manifest={version,core:'JSONL CLI',runtime:'Node.js >=24',cliSha256:sha(cli),compilerSha256:sha(read('compiler.js')),limitsSha256:sha(read('src/limits.cjs')),cliBytes:Buffer.byteLength(cli)};
  fs.writeFileSync(path.join(dir,'build.json'),JSON.stringify(manifest,null,2)+'\n',{flag:'wx'});
  return manifest;
 }
