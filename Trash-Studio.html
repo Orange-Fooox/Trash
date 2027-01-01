@@ -32,7 +32,7 @@ function lex(src){
   if(c==='\r'){i++;column++;continue}if(c==='\n'){add(';',';',l,p);i++;line++;column=1;continue}if(/\s/.test(c)){i++;column++;continue}
   if(s.startsWith('//')||c==='#'){let n=s.indexOf('\n');if(n===-1)break;i+=n;column+=n;continue}
   if(s.startsWith('/*')){
-   let j=2;while(j<s.length&&!(s[j]==='*'&&s[j+1]==='/')){if(s[j]==='\n'){line++;column=1}else column++;j++}
+   let j=2;column+=2;while(j<s.length&&!(s[j]==='*'&&s[j+1]==='/')){if(s[j]==='\n'){line++;column=1}else column++;j++}
    if(j>=s.length)throw new TrashError({line:l,column:p},'Незакрытый комментарий');
    i+=j+2;column+=2;continue
   }
@@ -405,8 +405,9 @@ function generate(ast,genOptions={}){
     }
     if(x.name==='clamp_i32'){
      const a=range(x.a[0],m),lo=range(x.a[1],m),hi=range(x.a[2],m);if(!a||!lo||!hi||lo[1]>hi[0])return null;
-     const clamp=v=>Math.min(hi[1],Math.max(lo[0],v));
-     return [Math.min(clamp(a[0]),clamp(a[1])),Math.max(clamp(a[0]),clamp(a[1]))]
+     // max(lo, min(hi, x)) is monotone in each argument while every lo <= every hi.
+     const at=(v,l,h)=>Math.max(l,Math.min(h,v));
+     return [at(a[0],lo[0],hi[0]),at(a[1],lo[1],hi[1])]
     }
     const a=range(x.a[0],m),b=range(x.a[1],m);if(!a||!b)return null;
     return x.name==='min_i32'?[Math.min(a[0],b[0]),Math.min(a[1],b[1])]:[Math.max(a[0],b[0]),Math.max(a[1],b[1])]
@@ -491,7 +492,7 @@ function generate(ast,genOptions={}){
   function vectorStore(s,plan,n){
    if(!plan||options.noSIMD||!simdAvailable||s.b.length!==2)return false;
    const {id,len,bias,offsets}=plan,out=s.b[0];
-   if(out.k!=='astore'||!offsets.has(out)||len%4)return false;
+   if(out.k!=='astore'||out.op||!offsets.has(out)||len%4)return false;
    const op={'+':174,'-':177,'*':181};
    let nodes=0;
    function supported(x){
@@ -525,7 +526,7 @@ function generate(ast,genOptions={}){
    if(s.x.k==='n'||s.b.length!==2||options.noFill||options.noSIMD||!simdAvailable||
       options.noRangeProof||options.noArrayOpt||options.noLoopRange)return null;
    const [out,step]=s.b;
-   if(out.k!=='astore'||out.i.k!=='v'||!leaf(out.x)||out.x.idx===out.i.idx||
+   if(out.k!=='astore'||out.op||out.i.k!=='v'||!leaf(out.x)||out.x.idx===out.i.idx||
       step.k!=='set'||step.idx!==out.i.idx||step.x.k!=='bin'||step.x.op!=='+'||
       step.x.a.k!=='v'||step.x.a.idx!==step.idx||step.x.b.k!=='n'||step.x.b.v!==1)return null;
    return out
@@ -549,6 +550,13 @@ function generate(ast,genOptions={}){
    if(!options.noArrayOpt&&inBounds(x.i,x.size)){e(x.i);icon(2);emit(0x74);return x.base}
    e(x.i);if(options.noArrayOpt){set(temp);get(temp);icon(x.size);emit(0x49,0x45,0x04,0x40);trap();emit(0x0b);get(temp);icon(4);emit(0x6c);icon(x.base);emit(0x6a);return 0}
    emit(0x22,...u(temp));icon(x.size);emit(0x4f,0x04,0x40);trap();emit(0x0b);get(temp);icon(2);emit(0x74);return x.base
+  }
+  // Keep the address and the old cell on the stack: the right-hand side may reuse every scratch local.
+  function store(s){
+   const off=addr(s);
+   if(s.op){emit(0x22,...u(temp+6));emit(0x28,2,...u(off));set(temp+3);get(temp+6);get(temp+3);e(s.x);emit(ops[s.op])}
+   else e(s.x);
+   emit(0x36,2,...u(off))
   }
   // Sum or dot over an i32 slice. All arguments are evaluated before entering
   // here. Validate both arrays with unsigned subtraction before any load.
@@ -692,8 +700,8 @@ function generate(ast,genOptions={}){
     get(temp+1);get(temp+3);get(temp+1);get(temp+3);emit(0x48,0x1b);set(temp+1);
     get(temp+1);get(temp+2);get(temp+1);get(temp+2);emit(0x4a,0x1b);return
    }
-   set(temp+7);set(temp+6);
-   get(temp+6);get(temp+7);get(temp+6);get(temp+7);
+   set(temp+3);set(temp+6);
+   get(temp+6);get(temp+3);get(temp+6);get(temp+3);
    emit(x.name==='min_i32'?0x48:0x4a,0x1b)
   }
   function e(x){switch(x.k){
@@ -826,7 +834,7 @@ function generate(ast,genOptions={}){
   }
   tick();switch(s.k){
   case'let':case'set':e(s.x);remember(s);set(s.idx);break;
-  case'astore':{const off=addr(s);if(s.op){emit(0x22,...u(temp+4));emit(0x28,2,...u(off));e(s.x);emit(ops[s.op]);set(temp+3);get(temp+4);get(temp+3)}else e(s.x);emit(0x36,2,...u(off));break}
+  case'astore':{store(s);break}
   case'drop':e(s.x);emit(0x1a);break;
   case'ret':e(s.x);finish();break;
   case'out':if(s.x.k==='str'){let bytes=[...enc.encode(s.x.v)];if(offset+bytes.length>(ast.cells<=10000?65536:ast.cells*4+65536))throw new TrashError(null,'Строки не помещаются в память');icon(offset);icon(bytes.length);call(1);data.push([0,0x41,...signed(offset),0x0b,...u(bytes.length),...bytes]);offset+=bytes.length}else{e(s.x);call(0)}break;
@@ -888,7 +896,7 @@ function generate(ast,genOptions={}){
      emitFill(fill,n);emit(0x05)
     }else if(!options.noRangeProof&&safeStraight(s.b,seed)){
      emit(0x23,0);get(n);icon(loopCap+1);emit(0x6c,0x6b,0x24,0);
-     const effectBody=()=>{ranges.clear();for(const [k,v] of seed)ranges.set(k,v);for(const q of s.b){if(q.k==='let'||q.k==='set'){e(q.x);remember(q);set(q.idx)}else if(q.k==='astore'){const off=addr(q);e(q.x);emit(0x36,2,...u(off))}else{e(q.x);emit(0x1a)}}};
+     const effectBody=()=>{ranges.clear();for(const [k,v] of seed)ranges.set(k,v);for(const q of s.b){if(q.k==='let'||q.k==='set'){e(q.x);remember(q);set(q.idx)}else if(q.k==='astore')store(q);else{e(q.x);emit(0x1a)}}};
      if(vectorStore(s,plan,n)){
       // All lanes were proven in bounds and charged above.
      }else if(!options.noUnroll&&s.b.length<=12&&s.b.length>0){

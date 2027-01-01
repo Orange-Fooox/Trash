@@ -34,6 +34,9 @@ function fail(src){
  assert.deepEqual((await T.run(commented.bytes)).output,['5']);
  const closed=fail('>1\n/* open');
  assert.equal(closed.line,2);
+ const skewed=fail('/*c*/ >missing');
+ assert.equal(skewed.column,8);
+ assert.match(fail('/*/').message,/Незакрытый комментарий/);
 
  // i32 abs/min/max: total, packable, INT_MIN stays INT_MIN for abs.
  const nums=T.verifyPack('$clip(x,lo,hi){^min_i32(hi,max_i32(lo,x))}$mag(x){^abs_i32(x)}');
@@ -67,6 +70,15 @@ function fail(src){
  {
   const arr=T.verifyPack('@a[4];@i=0;a[i]+=5;a[i]++;a[1]=3;a[1]*=4;>a[0];>a[1]');
   assert.deepEqual((await T.run(arr.bytes)).output,['6','12']);
+ }
+ {
+  // Fast loops, a bounded fuel counter, and a right-hand side that reuses scratch locals.
+  const guarded=T.verifyPack('@a[8];@w[4];$f(x){@s=0;~8{s=s+min_i32(x,3)}^s}$g(){@i=0;~8{a[i]=4;i++}i=0;~8{a[i]+=1;i++}^a[0]+a[7]}$h(){a[1]=7;a[0]+=wwrite(w,0,1,1,5);^a[0]*100+a[1]}$k(){@lo=0;?1{lo=20}:{}a[0]=42;^a[clamp_i32(0,lo,100)]}');
+  const fn=await T.createRuntime(guarded.bytes);
+  assert.equal(fn.call('f',9).value,24);
+  assert.equal(fn.call('g').value,10);
+  assert.equal(fn.call('h').value,507);
+  try{fn.call('k');assert.fail('clamp index')}catch(e){assert.match(String(e.message),/unreachable|границ|памят/i)}
  }
  assert.equal((await T.createRuntime(T.verifyPack('$c(x){^clamp_i32(x,0,10)}').bytes)).call('c',15).value,10);
  assert.match(fail('@a[2];>a').message,/индекс/);
