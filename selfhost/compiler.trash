@@ -159,7 +159,11 @@ $lex(n){
      k=i+1;?k<n&&(src[k]==43||src[k]==45){k=k+1}
      ?k<n&&digit(src[k]){flt=1;i=k;&i<n&&digit(src[i]){i=i+1}}
     }
-    ?flt{add(103,beg,i-beg,0)}:{
+    ?flt{
+     k=i-beg;v=0;
+     ?i+2<n&&src[i]==102&&src[i+1]==51&&src[i+2]==50&&(i+3==n||!letter(src[i+3])&&!digit(src[i+3])){v=1;i=i+3}
+     add(103,beg,k,v)
+    }:{
      k=beg;&k<i{?v<0||v>214748364||v==214748364&&src[k]>56{^badat(2,k)}v=v*10+src[k]-48;k=k+1}
      add(101,beg,i-beg,v)
     }
@@ -214,7 +218,7 @@ $intr(t){
  ^0
 }
 $wasmty(k){?k==120{^127}^k}
-$tyname(t){?match(t,3,115,116,114,0){^120}?match(t,3,105,51,50,0){^127}?match(t,3,102,54,52,0){^124}^bad(38)}
+$tyname(t){?match(t,3,115,116,114,0){^120}?match(t,3,105,51,50,0){^127}?match(t,3,102,54,52,0){^124}?match(t,3,102,51,50,0){^125}^bad(38)}
 $reserved(t){
  @p=tb[t];
  ?match(t,3,114,117,110,0){^1}
@@ -350,9 +354,10 @@ $nsub(){
  &i<st[23]{v=nd[i]-b;?i<st[24]{v=v-dd[i]}b=0;?v<0{v=v+10;b=1}nd[i]=v;i=i+1}
  &st[23]>1&&nd[st[23]-1]==0{st[23]=st[23]-1}^0
 }
-$floatbits(lo,hi){
+$floatbits(lo,hi,single){
+ ?single&&(hi>1206910975||hi==1206910975&&lo<0&&lo>=0-268435456){^bad(40)}
  @i=0;put(68);&i<4{put(band(ushr(lo,i*8),255));i=i+1}
- i=0;&i<4{put(band(ushr(hi,i*8),255));i=i+1}^124
+ i=0;&i<4{put(band(ushr(hi,i*8),255));i=i+1}?single{put(182);^125}^124
 }
 $floatc(t){
  @i=tb[t];@end=i+tl[t];@n=0;@frac=0;@dot=0;@ex=0;@sg=1;@ch=0;@j=0;@v=0;@cut=0;@mag=0;@e=0;@done=0;@bits=0;@lo=0;@hi=0;@bit=0;@cmp=0;
@@ -363,19 +368,19 @@ $floatc(t){
  ex=sg*ex-frac;
  i=0;&i<n/2{v=nd[i];nd[i]=nd[n-1-i];nd[n-1-i]=v;i=i+1}
  &n>1&&nd[n-1]==0{n=n-1}
- ?n==1&&nd[0]==0{^floatbits(0,0)}
+ ?n==1&&nd[0]==0{^floatbits(0,0,tv[t])}
  &cut<n&&nd[cut]==0{cut=cut+1}
  ?cut>0{i=0;&i<n-cut{nd[i]=nd[i+cut];i=i+1}n=n-cut;ex=ex+cut}
- mag=n+ex;?mag>309{^bad(40)}?mag<0-323{^floatbits(0,0)}
+ mag=n+ex;?mag>309{^bad(40)}?mag<0-323{^floatbits(0,0,tv[t])}
  ?ex>=0{
   i=n;&i>0{i=i-1;nd[i+ex]=nd[i]}i=0;&i<ex{nd[i]=0;i=i+1}n=n+ex;st[24]=1;dd[0]=1
  }:{i=0;&i<0-ex{dd[i]=0;i=i+1}dd[i]=1;st[24]=i+1}
  st[23]=n;
  ?ncmp()<0{&ncmp()<0{ndouble();e=e-1}}
  :{&!done{ddouble();?ncmp()<0{dhalf();done=1}:{e=e+1}}}
- ?e>1023{^bad(40)}?e<0-1075{^floatbits(0,0)}
+ ?e>1023{^bad(40)}?e<0-1075{^floatbits(0,0,tv[t])}
  bits=53;?e<0-1022{bits=e+1075}
- ?bits==0{?ncmp()>0{^floatbits(1,0)}:{^floatbits(0,0)}}
+ ?bits==0{?ncmp()>0{^floatbits(1,0,tv[t])}:{^floatbits(0,0,tv[t])}}
  lo=1;nsub();i=1;
  &i<bits{ndouble();bit=0;?ncmp()>=0{nsub();bit=1}hi=bor(shl(hi,1),ushr(lo,31));lo=bor(shl(lo,1),bit);i=i+1}
  ndouble();cmp=ncmp();
@@ -384,7 +389,7 @@ $floatc(t){
   ?hi>=2097152{hi=1048576;lo=0;e=e+1;?e>1023{^bad(40)}}
   hi=band(hi,1048575)+(e+1023)*1048576
  }
- ^floatbits(lo,hi)
+ ^floatbits(lo,hi,tv[t])
 }
 $addr(t){
  @a=findarr(t);@v=0;?a<0{^bad(18)}
@@ -404,6 +409,8 @@ $memkind(t){
  ?n==5&&src[p]==99&&src[p+1]==108&&src[p+2]==101&&src[p+3]==97&&src[p+4]==114{^2}
  ?n==5&&src[p]==119&&src[p+1]==114&&src[p+2]==101&&src[p+3]==97&&src[p+4]==100{^4}
  ?n==6&&src[p]==119&&src[p+1]==119&&src[p+2]==114&&src[p+3]==105&&src[p+4]==116&&src[p+5]==101{^5}
+ ?n==9&&src[p+0]==109&&src[p+1]==97&&src[p+2]==115&&src[p+3]==107&&src[p+4]==52&&src[p+5]==95&&src[p+6]==102&&src[p+7]==51&&src[p+8]==50{^6}
+ ?n==10&&src[p+0]==112&&src[p+1]==114&&src[p+2]==101&&src[p+3]==102&&src[p+4]==105&&src[p+5]==120&&src[p+6]==95&&src[p+7]==105&&src[p+8]==51&&src[p+9]==50{^7}
  ^0
 }
 $checkgt(slot,lim){lg(slot);ic(lim);put(75);put(4);put(64);put(0);put(11);^0}
@@ -421,7 +428,7 @@ $memargs(kind){
  ?n!=want{^bad(37)}
  ix=decl(0-1);?n>=2{sh=decl(0-1)}?n>=3{mk=decl(0-1)}?n>=4{vv=decl(0-1)}
  ?n>=4{ls(vv)}?n>=3{ls(mk)}?n>=2{ls(sh)}ls(ix);
- ?atp[a]!=127{^bad(36)}lim=az[a];b=ab[a];
+ ?atp[a]!=127&&(atp[a]!=125||kind>3){^bad(36)}lim=az[a];b=ab[a];
  ?kind==1{checkgt(ix,lim);charge(ix);ic(b);ic(0);lg(ix);ic(2);put(116);put(252);put(11);put(0);ic(1);^1}
  ?kind==2{checkrange(ix,sh,lim);charge(sh);ma(ix,b);ic(0);lg(sh);ic(2);put(116);put(252);put(11);put(0);ic(1);^1}
  ?kind==3{checkrange(ix,mk,lim);checkrange(sh,mk,lim);charge(mk);ma(ix,b);ma(sh,b);lg(mk);ic(2);put(116);put(252);put(10);put(0);put(0);ic(1);^1}
@@ -434,13 +441,58 @@ $memargs(kind){
  lg(vv);lg(mk);put(113);put(173);lg(sh);put(173);put(134);put(132);
  put(55);put(2);u(b);lg(old);^1
 }
+$simd(op){put(253);u(op);^0}
+$maskargs(){
+ @a=0;@ix=decl(0-1);@stride=0;@dst=0;@x=0;@j=0;@t=0;@c=0;@vec=declt(0-1,123);
+ need(40);a=findarr(need(100));?a<0{^bad(36)}?atp[a]!=125{^bad(36)}
+ need(44);want(expr(1),127);ls(ix);need(44);stride=tv[need(101)];need(44);dst=tv[need(101)];
+ ?stride<4||stride>az[a]/3||dst<stride*3||dst>az[a]-4{^bad(36)}
+ lg(ix);ic(stride-3);put(79);put(4);put(64);put(0);put(11);
+ &j<3{
+  need(44);t=take();c=tk[t];lg(ix);ic(2);put(116);simd(0);put(2);u(ab[a]+j*stride*4);
+  ?c==103{want(floatc(t),125)}:{?c==100{x=findloc(t);?x<0{^bad(23)}want(lty[x],125);lg(x)}:{^bad(39)}}
+  simd(19);simd(229);lt(vec);lg(vec);simd(230);?j>0{simd(228)}j=j+1
+ }
+ need(41);ls(vec);ic(0);lg(vec);simd(11);put(2);u(ab[a]+dst*4);
+ lg(vec);put(67);put(0);put(0);put(128);put(65);simd(19);simd(70);
+ lg(vec);put(67);put(189);put(55);put(134);put(53);simd(19);simd(67);
+ simd(80);simd(77);simd(164);^127
+}
+$prefixargs(){
+ @a=0;@ix=decl(0-1);@n=decl(0-1);@s=decl(0-1);
+ need(40);a=findarr(need(100));?a<0{^bad(36)}?atp[a]!=127{^bad(36)}
+ need(44);want(expr(1),127);ls(ix);need(44);want(expr(1),127);ls(n);need(41);
+ checkrange(ix,n,az[a]);charge(n);ic(0);ls(s);
+ put(2);put(64);put(3);put(64);lg(n);put(69);put(13);u(1);
+ ma(ix,ab[a]);lg(s);loadpart(ix,ab[a],0);put(106);lt(s);put(54);put(2);u(0);
+ lg(ix);ic(1);put(106);ls(ix);lg(n);ic(1);put(107);ls(n);put(12);u(0);put(11);put(11);lg(s);^127
+}
 $typedkind(t){@p=tb[t];
  ?tl[t]==3&&src[p+0]==102&&src[p+1]==54&&src[p+2]==52{^1}
  ?tl[t]==9&&src[p+0]==116&&src[p+1]==114&&src[p+2]==117&&src[p+3]==110&&src[p+4]==99&&src[p+5]==95&&src[p+6]==105&&src[p+7]==51&&src[p+8]==50{^2}
  ?tl[t]==9&&src[p+0]==102&&src[p+1]==108&&src[p+2]==111&&src[p+3]==111&&src[p+4]==114&&src[p+5]==95&&src[p+6]==102&&src[p+7]==54&&src[p+8]==52{^3}
  ?tl[t]==7&&src[p+0]==97&&src[p+1]==98&&src[p+2]==115&&src[p+3]==95&&src[p+4]==102&&src[p+5]==54&&src[p+6]==52{^4}
  ?tl[t]==9&&src[p+0]==114&&src[p+1]==111&&src[p+2]==117&&src[p+3]==110&&src[p+4]==100&&src[p+5]==95&&src[p+6]==102&&src[p+7]==51&&src[p+8]==50{^5}
+ ?tl[t]==10&&src[p+0]==105&&src[p+1]==51&&src[p+2]==50&&src[p+3]==95&&src[p+4]==116&&src[p+5]==111&&src[p+6]==95&&src[p+7]==102&&src[p+8]==51&&src[p+9]==50{^6}
+ ?tl[t]==6&&src[p+0]==116&&src[p+1]==111&&src[p+2]==95&&src[p+3]==102&&src[p+4]==51&&src[p+5]==50{^7}
+ ?tl[t]==6&&src[p+0]==116&&src[p+1]==111&&src[p+2]==95&&src[p+3]==102&&src[p+4]==54&&src[p+5]==52{^8}
+ ?tl[t]==13&&src[p+0]==116&&src[p+1]==114&&src[p+2]==117&&src[p+3]==110&&src[p+4]==99&&src[p+5]==95&&src[p+6]==105&&src[p+7]==51&&src[p+8]==50&&src[p+9]==95&&src[p+10]==102&&src[p+11]==51&&src[p+12]==50{^9}
+ ?tl[t]==8&&src[p+0]==115&&src[p+1]==113&&src[p+2]==114&&src[p+3]==116&&src[p+4]==95&&src[p+5]==102&&src[p+6]==51&&src[p+7]==50{^10}
+ ?tl[t]==7&&src[p+0]==97&&src[p+1]==98&&src[p+2]==115&&src[p+3]==95&&src[p+4]==102&&src[p+5]==51&&src[p+6]==50{^11}
+ ?tl[t]==9&&src[p+0]==102&&src[p+1]==108&&src[p+2]==111&&src[p+3]==111&&src[p+4]==114&&src[p+5]==95&&src[p+6]==102&&src[p+7]==51&&src[p+8]==50{^12}
+ ?tl[t]==8&&src[p+0]==115&&src[p+1]==113&&src[p+2]==114&&src[p+3]==116&&src[p+4]==95&&src[p+5]==102&&src[p+6]==54&&src[p+7]==52{^13}
+ ?tl[t]==7&&src[p+0]==99&&src[p+1]==116&&src[p+2]==122&&src[p+3]==95&&src[p+4]==105&&src[p+5]==51&&src[p+6]==50{^14}
+ ?tl[t]==10&&src[p+0]==115&&src[p+1]==101&&src[p+2]==108&&src[p+3]==101&&src[p+4]==99&&src[p+5]==116&&src[p+6]==95&&src[p+7]==102&&src[p+8]==51&&src[p+9]==50{^15}
+ ?tl[t]==10&&src[p+0]==115&&src[p+1]==101&&src[p+2]==108&&src[p+3]==101&&src[p+4]==99&&src[p+5]==116&&src[p+6]==95&&src[p+7]==105&&src[p+8]==51&&src[p+9]==50{^16}
+ ?tl[t]==9&&src[p+0]==99&&src[p+1]==108&&src[p+2]==97&&src[p+3]==109&&src[p+4]==112&&src[p+5]==95&&src[p+6]==102&&src[p+7]==51&&src[p+8]==50{^17}
+ ?tl[t]==9&&src[p+0]==110&&src[p+1]==111&&src[p+2]==114&&src[p+3]==109&&src[p+4]==51&&src[p+5]==95&&src[p+6]==102&&src[p+7]==51&&src[p+8]==50{^18}
  ^0
+}
+$typedarg(k){?k==1||k==6||k==14{^127}?k==7||k==13||k<=5{^124}^125}
+$f32op(k){
+ ?k==43{^146}?k==45{^147}?k==42{^148}?k==47{^149}
+ ?k==201{^91}?k==202{^92}?k==60{^93}?k==62{^94}?k==203{^95}?k==204{^96}
+ ^bad(41)
 }
 $fop(k){
  ?k==43{^160}?k==45{^161}?k==42{^162}?k==47{^163}
@@ -500,23 +552,36 @@ $reduce(k){
  put(106);ls(s);lg(x);ic(1);put(106);ls(x);lg(n);ic(1);put(107);ls(n);
  put(12);u(0);put(11);put(11);lg(s);^127
 }
+$multi(k){
+ @a=0;@b=0;@c=0;@d=0;@ty=125;?k==16{ty=127}
+ need(40);want(expr(1),ty);need(44);want(expr(1),ty);need(44);
+ ?k<=16{want(expr(1),127);need(41);put(27);^ty}
+ want(expr(1),125);?k==18{need(44);want(expr(1),125)}need(41);
+ a=declt(0-1,125);b=declt(0-1,125);c=declt(0-1,125);d=declt(0-1,125);
+ ?k==18{ls(d)}ls(c);ls(b);ls(a);
+ ?k==17{lg(b);lg(c);lg(a);lg(a);lg(c);put(94);put(27);lg(a);lg(b);put(93);put(27);^125}
+ lg(a);lg(a);put(148);lg(b);lg(b);put(148);put(146);lg(c);lg(c);put(148);put(146);lg(d);put(146);put(145);^125
+}
 $args(t){
  @i=0;@ix=findfn(t);@op=intr(t);@mk=memkind(t);@typed=typedkind(t);@ty=0;@expected=0;@arity=0;
  @helperid=word(t);
  ?helperid>=3&&helperid<=6{^helper(helperid)}?helperid==12{need(40);want(expr(1),120);need(41);put(40);put(2);u(0);^127}?ix<0&&(helperid==7||helperid>=10){^reduce(helperid)}
- ?mk>0{memargs(mk);^127}
+ ?mk==6{^maskargs()}?mk==7{^prefixargs()}?mk>0{memargs(mk);^127}?typed>=15{^multi(typed)}
  ?typed>0{arity=1}:{?op>0{arity=2}:{?ix<0{^bad(20)}arity=fnp[ix]}}
  need(40);
  ?peek()!=41{
-  ty=expr(1);expected=127;?typed>1{expected=124}:{?ix>=0&&typed==0&&op==0{expected=fpt[ix*16+i]}}
+  ty=expr(1);expected=127;?typed>0{expected=typedarg(typed)}:{?ix>=0&&typed==0&&op==0{expected=fpt[ix*16+i]}}
   want(ty,expected);i=i+1;
   &maybe(44)&&st[4]==0{
-   ?i>=arity{^bad(21)}ty=expr(1);expected=127;?typed>1{expected=124}:{?ix>=0&&typed==0&&op==0{expected=fpt[ix*16+i]}}
+   ?i>=arity{^bad(21)}ty=expr(1);expected=127;?typed>0{expected=typedarg(typed)}:{?ix>=0&&typed==0&&op==0{expected=fpt[ix*16+i]}}
    want(ty,expected);i=i+1
   }
  }
  need(41);?i!=arity{^bad(21)}
  ?typed==1{put(183);^124}?typed==2{put(170);^127}?typed==3{put(156);^124}?typed==4{put(153);^124}?typed==5{put(182);put(187);^124}
+ ?typed==6{put(178);^125}?typed==7{put(182);^125}?typed==8{put(187);^124}
+ ?typed==9{put(168);^127}?typed==10{put(145);^125}?typed==11{put(139);^125}
+ ?typed==12{put(142);^125}?typed==13{put(159);^124}?typed==14{put(104);^127}
  ?op>0{put(op);^127}
  put(16);u(ix+3);^frt[ix]
 }
@@ -529,11 +594,11 @@ $expr(min){
  :{?k==103{ty=floatc(t)}
  :{?k==100{
   ?peek()==40{ty=args(t)}
-  :{?peek()==91{a=addr(t);?st[4]!=0{^0}ty=atp[findarr(t)];?ty==124{put(43);put(3)}:{put(40);put(2)}u(a)}
+  :{?peek()==91{a=addr(t);?st[4]!=0{^0}ty=atp[findarr(t)];?ty==124{put(43);put(3)}:{?ty==125{put(42)}:{put(40)}put(2)}u(a)}
    :{a=findloc(t);?a<0&&findglobal(t)>0{put(35);u(findglobal(t))}:{?a<0{?word(t)==1{ic(1)}:{?word(t)==2{ic(0)}:{^bad(23)}}}:{lg(a);ty=lty[a]}}}
   }
  }:{?k==40{ty=expr(1);need(41)}
- :{?k==45{?peek()==101&&tv[st[3]]<0{ic(tv[take()])}:{ty=expr(7);?ty==120{^bad(39)}?ty==124{put(154)}:{ic(0-1);put(108)}}}
+ :{?k==45{?peek()==101&&tv[st[3]]<0{ic(tv[take()])}:{ty=expr(7);?ty==120{^bad(39)}?ty==124{put(154)}:{?ty==125{put(140)}:{ic(0-1);put(108)}}}}
  :{?k==33{want(expr(7),127);put(69)}
  :{^bad(24)}}}}}}}
  p=prec(peek());
@@ -541,7 +606,7 @@ $expr(min){
   op=tk[take()];
   ?op==205{want(ty,127);put(4);put(127);want(expr(p+1),127);put(69);put(69);put(5);ic(0);put(11);ty=127}
   :{?op==206{want(ty,127);put(4);put(127);ic(1);put(5);want(expr(p+1),127);put(69);put(69);put(11);ty=127}
-   :{rhs=expr(p+1);want(rhs,ty);?ty==120&&op!=201&&op!=202{^bad(41)}?ty==124{put(fop(op))}:{put(opcode(op))}
+   :{rhs=expr(p+1);want(rhs,ty);?ty==120&&op!=201&&op!=202{^bad(41)}?ty==124{put(fop(op))}:{?ty==125{put(f32op(op))}:{put(opcode(op))}}
      ?op==201||op==202||op==60||op==62||op==203||op==204{ty=127}
    }
   }
@@ -611,7 +676,7 @@ $stmt(){
  ?k==38{take();put(2);put(64);put(3);put(64);tick();want(expr(1),127);put(69);put(13);u(1);c=st[25];st[25]=st[18]+1;block();st[25]=c;put(12);u(0);put(11);put(11);seps();^0}
  ?k==126{take();want(expr(1),127);maybe(216);a=decl(0-1);ls(a);put(2);put(64);put(3);put(64);
   lg(a);ic(0);put(76);put(13);u(1);tick();lg(a);ic(1);put(107);ls(a);c=st[25];st[25]=st[18]+1;block();st[25]=c;put(12);u(0);put(11);put(11);seps();^0}
- ?k==212||k==213{take();t=need(100);a=findloc(t);?a<0{^bad(27)}?k==212{need(214)}lg(a);want(expr(1),lty[a]);?lty[a]==124{put(160)}:{put(106)}ls(a);term();^0}
+ ?k==212||k==213{take();t=need(100);a=findloc(t);?a<0{^bad(27)}?k==212{need(214)}lg(a);want(expr(1),lty[a]);?lty[a]==124{put(160)}:{?lty[a]==125{put(146)}:{put(106)}}ls(a);term();^0}
  ?k==100||k==207{
   ?k==207{take()}t=need(100);
   ?peek()==40{args(t);put(26);term();^0}
@@ -620,6 +685,7 @@ $stmt(){
   }
   ?peek()==91{
    a=addr(t);?st[4]!=0{^0}ty=atp[findarr(t)];b=peek();
+   ?ty==125{?b==61{take();want(expr(1),125)}:{?b<219||b>222{^bad(41)}lt(st[11]);lg(st[11]);put(42);put(2);u(a);take();want(expr(1),125);put(146+b-219)}put(56);put(2);u(a);term();^0}
    ?ty==124{?b==61{take();want(expr(1),124)}:{?b<219||b>222{^bad(41)}lt(st[11]);lg(st[11]);put(43);put(3);u(a);take();want(expr(1),124);put(160+b-219)}put(57);put(3);u(a);term();^0}
    ?b==61{take();want(expr(1),127)}:{
     lt(st[11]);lg(st[11]);put(40);put(2);u(a);
@@ -644,7 +710,7 @@ $stmt(){
   }
   b=peek();?b==224||b==45&&tk[st[3]+1]==45&&tb[st[3]+1]==tb[st[3]]+1{take();want(lty[a],127);lg(a);ic(1);?b==224{put(106)}:{take();put(107)}}
   :{?b>=219&&b<=223{?lty[a]==120{^bad(39)}take();lg(a);want(expr(1),lty[a]);?lty[a]==124{?b==223{^bad(41)}put(160+b-219)}
-  :{?b==219{put(106)}?b==220{put(107)}?b==221{put(108)}?b==222{put(109)}?b==223{put(111)}}}:{need(61);want(expr(1),lty[a])}}
+  :{?lty[a]==125{?b==223{^bad(41)}put(146+b-219)}:{?b==219{put(106)}?b==220{put(107)}?b==221{put(108)}?b==222{put(109)}?b==223{put(111)}}}}:{need(61);want(expr(1),lty[a])}}
   ls(a);term();^0
  }
  ^bad(28)

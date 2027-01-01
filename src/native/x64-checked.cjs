@@ -6,6 +6,8 @@
 // functions use disjoint scratch offsets and never allocate these registers.
 const {parse} = require('../../compiler.js');
 const STATUS = Object.freeze({ok:0,invalid:1,fuel:2,bounds:3,divisionByZero:4,overflow:5});
+const FLOAT_STATUS=Object.freeze({...STATUS,conversion:6});
+const fbits=x=>{const b=Buffer.alloc(4);b.writeFloatLE(x);return b.readInt32LE()};
 const DATA = 18; // result, fuel, 16 arguments, then persistent arrays
 const opcodes = new Map(Object.entries({
   '+':[0x01,0xc8], '-':[0x29,0xc8], '*':[0x0f,0xaf,0xc1],
@@ -18,13 +20,21 @@ const imm = n=>[n&255,(n>>>8)&255,(n>>>16)&255,n>>>24];
 
 function emitChecked(source, name, win, {optimize=true}={}) {
   const ast = parse(source);
-  if (ast.arrays.some(a=>a.ty==='f64'||a.ty==='f32')) unsupported('f64 memory');
+  if (ast.arrays.some(a=>a.ty==='f64')) unsupported('f64 memory');
   if (ast.functions.some(f=>f.localTypes.includes('str')||f.retType==='str')) unsupported('string handles');
   const functions = new Map(ast.functions.map(f=>[f.name,f]));
   const root = functions.get(name);
   if (!root) throw Error('Unknown function: '+name);
   const code = [], labels = new Map(), fixups = [], stack = new Set();
-  const start = DATA+ast.cells;
+  // f32 shares the raw 32-bit word storage. Keep the established i32 ABI
+  // and machine bytes unchanged when no f32 appears in the module.
+  const containsF32=x=>!!x&&typeof x==='object'&&(Array.isArray(x)?x.some(containsF32):
+    x.ty==='f32'||x.element==='f32'||['a','b','e','i','x'].some(k=>containsF32(x[k])));
+  const floats=ast.arrays.some(a=>a.ty==='f32')||ast.functions.some(f=>
+    f.localTypes.includes('f32')||f.retType==='f32'||containsF32(f.body));
+  const status=floats?FLOAT_STATUS:STATUS;
+  const mxcsr=DATA+ast.cells;
+  const start=mxcsr+(floats?2:0);
   let words = start;
   function emit(...bytes) {
     if (code.length+bytes.length > 2**20) unsupported('inlined code exceeds 1 MiB');
@@ -72,6 +82,49 @@ function emitChecked(source, name, win, {optimize=true}={}) {
   const literal = n=>emit(0xb8,...imm(n));
   const test = ()=>emit(0x85,0xc0);
   const bool = condition=>emit(0x0f,condition,0xc0,0x0f,0xb6,0xc0);
+  const toXmm=()=>emit(0x66,0x0f,0x6e,0xc0,0x66,0x0f,0x6e,0xc9);
+  const fromXmm=()=>emit(0x66,0x0f,0x7e,0xc0);
+  const floatOps=new Map(Object.entries({'+':0x58,'-':0x5c,'*':0x59,'/':0x5e}));
+  function floatBinary(op) {
+    toXmm();
+    if (floatOps.has(op)) {emit(0xf3,0x0f,floatOps.get(op),0xc1);fromXmm();return}
+    // UCOMISS sets CF, PF, ZF on an unordered comparison (NaN).
+    // SETcc does not modify flags, so ordered comparisons can mask PF.
+    emit(0x0f,0x2e,0xc1);
+    const cc={'==':0x94,'!=':0x95,'<':0x92,'<=':0x96,'>':0x97,'>=':0x93}[op];
+    if(cc===undefined)unsupported(op);
+    emit(0x0f,cc,0xc0);
+    if(op==='!='||op==='=='||op==='<'||op==='<=') {
+      emit(0x0f,op==='!='?0x9a:0x9b,0xc1,op==='!='?0x08:0x20,0xc8);
+    }
+    emit(0x0f,0xb6,0xc0);
+  }
+  function floatUnary(name) {
+    if(name==='abs_f32') {emit(0x25,...imm(0x7fffffff));return}
+    if(name==='i32_to_f32') {emit(0xf3,0x0f,0x2a,0xc0);fromXmm();return}
+    if(name==='sqrt_f32') {emit(0x66,0x0f,0x6e,0xc0,0xf3,0x0f,0x51,0xc0);fromXmm();return}
+    if(name==='trunc_i32_f32') {
+      const done=Symbol();
+      emit(0x89,0xc2,0x66,0x0f,0x6e,0xc0,0xf3,0x0f,0x2c,0xc0);
+      emit(0x3d,...imm(0x80000000));branch(done,0x85);
+      emit(0x81,0xfa,...imm(0xcf000000));branch('conversion',0x85);
+      mark(done);return;
+    }
+    if(name==='floor_f32') {
+      // SSE2 only. For magnitude >=2^23 already integral (or NaN/Inf).
+      // Preserve both signs of zero, including floor(-0).
+      const done=Symbol();
+      emit(0x89,0xc2,0x25,...imm(0x7fffffff),0x3d,...imm(0x4b000000));
+      const raw=Symbol();branch(raw,0x83);test();branch(raw,0x84);
+      emit(0x66,0x0f,0x6e,0xc2,0xf3,0x0f,0x2c,0xc0); // trunc original
+      emit(0xf3,0x0f,0x2a,0xc8,0x0f,0x2e,0xc8); // trunc as float > original?
+      const integral=Symbol();branch(integral,0x86);
+      emit(0xff,0xc8,0xf3,0x0f,0x2a,0xc8);
+      mark(integral);emit(0x66,0x0f,0x7e,0xc8);branch(done);
+      mark(raw);emit(0x89,0xd0);mark(done);return;
+    }
+    unsupported(name);
+  }
   function tick() { emit(0x41,0xff,0xcb);branch('fuel',0x88); } // dec r11d / js
   function index(x,ctx,t) {
     expression(x.i,ctx,t);
@@ -127,8 +180,45 @@ function emitChecked(source, name, win, {optimize=true}={}) {
     mark(slow);
   }
   function memory(x,ctx,t) {
-    if (!['clear','zero','sum_i32'].includes(x.name)) unsupported(x.name);
-    const sum = x.name==='sum_i32';
+    if(x.name==='mask4_f32') {
+      const stride=x.a[1].v,dst=x.a[2].v;
+      expression(x.a[0],ctx,t);emit(0x3d,...imm(stride-3));branch('bounds',0x83);store(t);
+      for(let ax=0;ax<3;ax++){
+        expression(x.a[3+ax],ctx,t+1);
+        emit(0x66,0x0f,0x6e,0xc8,0x66,0x0f,0x70,0xc9,0); // splat coordinate
+        loadC(t);emit(0x41,0x0f,0x10,0x84,0x8a,...imm(DATA*4+x.base+ax*stride*4));
+        emit(0x0f,0x5c,0xc1,0x0f,0x59,0xc0); // four f32 differences, squares
+        emit(0x0f,ax?0x58:0x28,0xd0); // first move, then add in original order
+      }
+      emit(0x41,0x0f,0x11,0x92,...imm(DATA*4+x.base+4*dst));
+      literal(fbits(16));emit(0x66,0x0f,0x6e,0xc0,0x66,0x0f,0x70,0xc0,0,0x0f,0xc2,0xc2,2);
+      literal(fbits(.000001));emit(0x66,0x0f,0x6e,0xd8,0x66,0x0f,0x70,0xdb,0);
+      emit(0x0f,0x28,0xca,0x0f,0xc2,0xcb,1,0x0f,0x56,0xc1,0x0f,0x50,0xc0,0x83,0xf0,15);
+      return;
+    }
+    if(x.name==='copy'&&ast.arrays.find(a=>a.name===x.array)?.ty==='f32') {
+      for(const [i,arg] of x.a.entries()){expression(arg,ctx,t+i);store(t+i)}
+      loadD(t+2);
+      for(const slot of [t,t+1]){
+        load(slot);emit(0xb9,...imm(x.size),0x29,0xc1);branch('bounds',0x82);
+        emit(0x39,0xca);branch('bounds',0x87);
+      }
+      emit(0x41,0x29,0xd3);branch('fuel',0x88);
+      const forward=Symbol(),fwdLoop=Symbol(),backLoop=Symbol(),done=Symbol();
+      emit(0x85,0xd2);branch(done,0x84);load(t);loadC(t+1);
+      emit(0x39,0xc8);branch(forward,0x86);
+      const disp=imm(DATA*4+x.base);
+      const transfer=()=>emit(0xf3,0x41,0x0f,0x10,0x84,0x8a,...disp,
+                              0xf3,0x41,0x0f,0x11,0x84,0x82,...disp);
+      // Move backward if destination is later; forward otherwise. Copy raw
+      // words, so signed zeros and NaN payloads in linear memory are retained.
+      emit(0x01,0xd0,0x01,0xd1,0xff,0xc8,0xff,0xc9);
+      mark(backLoop);transfer();emit(0xff,0xc8,0xff,0xc9,0xff,0xca);branch(backLoop,0x85);branch(done);
+      mark(forward);mark(fwdLoop);transfer();emit(0xff,0xc0,0xff,0xc1,0xff,0xca);branch(fwdLoop,0x85);
+      mark(done);literal(1);return;
+    }
+    if (!['clear','zero','sum_i32','prefix_i32'].includes(x.name)) unsupported(x.name);
+    const prefix=x.name==='prefix_i32',sum=x.name==='sum_i32'||prefix;
     // Evaluate arguments exactly once, then validate count <= size-start
     // in unsigned arithmetic. Charge the entire range before any stores.
     if (x.name==='zero') {literal(0);store(t)}
@@ -148,14 +238,16 @@ function emitChecked(source, name, win, {optimize=true}={}) {
     mark(loop);
     // add eax,[r10+rcx*4+disp32] or mov [r10+rcx*4+disp32],eax
     emit(0x41,sum?0x03:0x89,0x84,0x8a,...imm(DATA*4+x.base));
+    if(prefix)emit(0x41,0x89,0x84,0x8a,...imm(DATA*4+x.base));
     emit(0xff,0xc1,0xff,0xca);branch(loop,0x85);
     mark(done);
     if (!sum) literal(1);
   }
   function expression(x,ctx,t) {
-    if (x.ty!=='i32') unsupported(x.ty);
+    if (x.ty!=='i32'&&x.ty!=='f32') unsupported(x.ty);
     switch (x.k) {
       case 'n': literal(x.v); return;
+      case 'float': if(x.ty!=='f32') unsupported(x.ty);literal(fbits(x.v));return;
       case 'v': load(ctx.base+x.idx); return;
       case 'arr':
         index(x,ctx,t);
@@ -163,7 +255,7 @@ function emitChecked(source, name, win, {optimize=true}={}) {
       case 'memop': memory(x,ctx,t);return;
       case 'un':
         expression(x.x,ctx,t);
-        if (x.op==='-') emit(0xf7,0xd8);
+        if (x.op==='-') {if(x.ty==='f32')emit(0x35,...imm(0x80000000));else emit(0xf7,0xd8)}
         else if (x.op==='!') {test();bool(0x94)}
         else unsupported(x.op);
         return;
@@ -172,6 +264,32 @@ function emitChecked(source, name, win, {optimize=true}={}) {
           for (const [i,arg] of x.a.entries()) {expression(arg,ctx,t+i);store(t+i)}
           inline(functions.get(x.name),t);
           return;
+        }
+        if (['sqrt_f32','abs_f32','floor_f32','i32_to_f32','trunc_i32_f32'].includes(x.name)) {
+          expression(x.a[0],ctx,t);floatUnary(x.name);return;
+        }
+        if(x.name==='select_f32'||x.name==='select_i32'||x.name==='clamp_f32'||x.name==='norm3_f32') {
+          for(const [i,arg] of x.a.entries()){expression(arg,ctx,t+i);store(t+i)}
+          if(x.name.startsWith('select_')) {
+            load(t+2);test();load(t+1);loadC(t);emit(0x0f,0x45,0xc1);return;
+          }
+          if(x.name==='clamp_f32') {
+            load(t);loadC(t+1);floatBinary('<');test();const hi=Symbol(),done=Symbol();
+            branch(hi,0x84);load(t+1);branch(done);
+            mark(hi);load(t);loadC(t+2);floatBinary('>');test();const raw=Symbol();
+            branch(raw,0x84);load(t+2);branch(done);
+            mark(raw);load(t);mark(done);return;
+          }
+          // Each intermediate rounds to binary32; do not fuse.
+          load(t);loadC(t);floatBinary('*');store(t+4);
+          load(t+1);loadC(t+1);floatBinary('*');loadC(t+4);floatBinary('+');store(t+4);
+          load(t+2);loadC(t+2);floatBinary('*');loadC(t+4);floatBinary('+');
+          loadC(t+3);floatBinary('+');floatUnary('sqrt_f32');return;
+        }
+        if(x.name==='ctz_i32') {
+          expression(x.a[0],ctx,t);test();const nonzero=Symbol(),done=Symbol();
+          branch(nonzero,0x85);literal(32);branch(done);
+          mark(nonzero);emit(0x0f,0xbc,0xc0);mark(done);return;
         }
         if (x.name==='abs_i32') {
           expression(x.a[0],ctx,t);
@@ -207,6 +325,10 @@ function emitChecked(source, name, win, {optimize=true}={}) {
     return true;
   }
   function binary(op,left,right,ctx,t) {
+    if(left.ty==='f32'){
+      expression(left,ctx,t);store(t);
+      expression(right,ctx,t+1);emit(0x89,0xc1);load(t);floatBinary(op);return;
+    }
     if (optimize && left.k==='n' && ['+','*','band','bor','bxor'].includes(op)) {
       expression(right,ctx,t);constant(op,left.v);return;
     }
@@ -229,7 +351,7 @@ function emitChecked(source, name, win, {optimize=true}={}) {
     else unsupported(op);
   }
   function jumpFalse(x,ctx,t,label) {
-    if (optimize && x.k==='bin' && cmp.has(x.op) && (x.b.k==='n'||x.b.k==='v')) {
+    if (optimize && x.k==='bin' && x.a.ty==='i32' && cmp.has(x.op) && (x.b.k==='n'||x.b.k==='v')) {
       expression(x.a,ctx,t);
       if (x.b.k==='n') emit(0x3d,...imm(x.b.v));
       else {loadC(ctx.base+x.b.idx);emit(0x39,0xc8)}
@@ -252,7 +374,8 @@ function emitChecked(source, name, win, {optimize=true}={}) {
             store(t);
             emit(0x41,0x8b,0x84,0x82,...imm(DATA*4+s.base));store(t+1);
             expression(s.x,ctx,t+2);emit(0x89,0xc1);load(t+1);
-            if(s.op==='/'||s.op==='%') divide(s.op==='%');
+            if(s.element==='f32')floatBinary(s.op);
+            else if(s.op==='/'||s.op==='%') divide(s.op==='%');
             else if(['+','-','*'].includes(s.op)) emit(...opcodes.get(s.op));
             else unsupported(s.op);
             loadC(t);
@@ -295,7 +418,7 @@ function emitChecked(source, name, win, {optimize=true}={}) {
   function inline(f,base) {
     if (stack.has(f.name)) unsupported('recursive call: '+f.name);
     if (stack.size>=32) unsupported('call path longer than 32 functions');
-    if (f.hasFloat) unsupported('f64 in '+f.name);
+    if (f.retType==='f64'||f.localTypes.includes('f64')) unsupported('f64 in '+f.name);
     stack.add(f.name);
     const ctx={base,done:Symbol()};
     tick();
@@ -313,16 +436,23 @@ function emitChecked(source, name, win, {optimize=true}={}) {
   emit(0x81,win?0xfa:0xfe);const sizeOffset=code.length;emit(0,0,0,0);
   branch('invalid',0x82);
   emit(0x41,0x81,0xfb,...imm(50000));branch('invalid',0x87);
+  if(floats) {
+    // WASM uses nearest-even and gradual underflow. Respect that regardless
+    // of caller MXCSR rounding/FTZ/DAZ; restore it on every non-invalid exit.
+    emit(0x41,0x0f,0xae,0x9a,...address(mxcsr));
+    literal(0x1f80);store(mxcsr+1);
+    emit(0x41,0x0f,0xae,0x92,...address(mxcsr+1));
+  }
   for (let i=0;i<root.params.length;i++) {load(2+i);store(start+i)}
   inline(root,start);
   store(0);
   emit(0x31,0xc0);branch('finish');
-  for (const key of ['bounds','divisionByZero','overflow','fuel']) {
+  for (const key of ['bounds','divisionByZero','overflow','fuel',...(floats?['conversion']:[])]) {
     mark(key);
     if (key==='fuel') emit(0x45,0x31,0xdb); // normalize exhaustion to zero
-    literal(STATUS[key]);branch('finish');
+    literal(status[key]);branch('finish');
   }
-  mark('finish');emit(0x45,0x89,0x5a,0x04,0xc3);
+  mark('finish');if(floats)emit(0x41,0x0f,0xae,0x92,...address(mxcsr));emit(0x45,0x89,0x5a,0x04,0xc3);
   mark('invalid');literal(STATUS.invalid);emit(0xc3);
   patch(sizeOffset,words);
   for (const [off,label] of fixups) {
@@ -330,9 +460,10 @@ function emitChecked(source, name, win, {optimize=true}={}) {
     patch(off,labels.get(label)-off-4);
   }
   return {text:Buffer.from(code),layout:{
-    abi:'trash-checked-i32-v1',words,arity:root.params.length,
-    result:0,remaining:1,args:2,data:DATA,cells:ast.cells,status:STATUS,
-    arrays:ast.arrays.map(a=>({name:a.name,offset:DATA+a.base/4,size:a.size,...(a.initial!==undefined?{initial:a.initial}:{})}))
+    abi:floats?'trash-checked-f32-words-v1':'trash-checked-i32-v1',words,arity:root.params.length,
+    ...(floats?{argumentTypes:root.localTypes.slice(0,root.params.length),resultType:root.retType}:{ }),
+    result:0,remaining:1,args:2,data:DATA,cells:ast.cells,status,
+    arrays:ast.arrays.map(a=>({name:a.name,offset:DATA+a.base/4,size:a.size,...(floats?{type:a.ty}:{}),...(a.initial!==undefined?{initial:floats&&a.ty==='f32'?fbits(a.initial):a.initial}:{})}))
   }};
 }
 module.exports = {emitChecked};

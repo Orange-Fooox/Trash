@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 'use strict';
-// Link a checked i32 entry point. The executable contains no JS or WASM.
+// Link a checked i32 or f32 raw-word entry point. The executable contains no JS or WASM.
 const fs=require('node:fs'),path=require('node:path'),os=require('node:os');
 const {execFileSync:exec}=require('node:child_process');
 const {compileCheckedObject}=require('./x64.cjs');
@@ -32,15 +32,22 @@ function link(src,fn,target){
  if(fs.existsSync(target))throw Error('Output already exists: '+target);
  const win=process.platform==='win32';
  const {bytes,layout:l}=compileCheckedObject(src,fn,win?'coff':'elf','trash_entry');
+ const float=l.abi==='trash-checked-f32-words-v1';
+ const argTypes=l.argumentTypes||Array(l.arity).fill('i32');
+ const argFlags=argTypes.map(t=>t==='f32'?1:0).join(',')||'0';
  const init=l.arrays.filter(a=>a.initial!==undefined).map(a=>'s['+a.offset+']=(int32_t)('+a.initial+'LL);').join('\n');
- const host='#include <stdio.h>\n#include <stdint.h>\n#include <stdlib.h>\n#include <errno.h>\n'+
+ const host='#include <stdio.h>\n#include <stdint.h>\n#include <stdlib.h>\n#include <errno.h>\n#include <string.h>\n'+
  'extern int32_t trash_entry(int32_t*,uint32_t,uint32_t);\n'+
  'int main(int argc,char **argv){static int32_t s['+l.words+'];\n'+
- 'if(argc!='+(l.arity+1)+'){fprintf(stderr,"Expected '+l.arity+' i32 arguments\\n");return 64;}\n'+
- init+'\nfor(int i=1;i<argc;i++){char *end;errno=0;long long x=strtoll(argv[i],&end,10);'+
+ 'if(argc!='+(l.arity+1)+'){fprintf(stderr,"Expected '+l.arity+' '+(float?'typed':'i32')+' arguments\\n");return 64;}\n'+
+ (float?'static const int isfloat[]={'+argFlags+'};\n':'')+
+ init+'\nfor(int i=1;i<argc;i++){char *end;errno=0;'+
+ (float?'if(isfloat[i-1]){float v=strtof(argv[i],&end);if(end==argv[i]||*end)return 64;memcpy(s+i+1,&v,4);continue;}':'')+
+ 'long long x=strtoll(argv[i],&end,10);'+
  'if(errno||end==argv[i]||*end||x<INT32_MIN||x>INT32_MAX)return 64;s[i+1]=(int32_t)x;}\n'+
- 'int status=trash_entry(s,'+l.words+',50000);if(status){const char*reason[]={"ok","invalid state","step limit","array bounds","division by zero","integer overflow"};'+
- 'fprintf(stderr,"%s\\n",status>=1&&status<=5?reason[status]:"runtime error");return status;}printf("%d\\n",s[0]);return 0;}\n';
+ 'int status=trash_entry(s,'+l.words+',50000);if(status){const char*reason[]={"ok","invalid state","step limit","array bounds","division by zero","integer overflow","float conversion"};'+
+ 'fprintf(stderr,"%s\\n",status>=1&&status<=6?reason[status]:"runtime error");return status;}'+
+ (l.resultType==='f32'?'float v;memcpy(&v,s,4);printf("%.9g\\n",(double)v);':'printf("%d\\n",s[0]);')+'return 0;}\n';
  const dir=fs.mkdtempSync(path.join(os.tmpdir(),'trash-link-'));
  try{
   fs.writeFileSync(path.join(dir,'host.c'),host);
