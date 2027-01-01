@@ -1,7 +1,0 @@
-<svg xmlns="http://www.w3.org/2000/svg" width="126" height="24" viewBox="0 0 126 24" role="img" aria-label="Язык: Trash">
-  <rect width="126" height="24" rx="4" fill="#17212c"/>
-  <path d="M51 0H122Q126 0 126 4V20Q126 24 122 24H51Z" fill="#246c9e"/>
-  <g fill="#fff" font-family="DejaVu Sans,Arial,sans-serif" font-size="11" text-anchor="middle">
-    <text x="25.5" y="16">Язык</text><text x="88.5" y="16">Trash .trash</text>
-  </g>
-</svg>

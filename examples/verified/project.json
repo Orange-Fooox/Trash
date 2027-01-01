@@ -1,4 +1,0 @@
-{
-  "entry": "bag.count",
-  "modules": {"bag": {"file": "inventory.trash"}}
-}

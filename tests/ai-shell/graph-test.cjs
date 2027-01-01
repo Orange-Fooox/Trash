@@ -1,8 +1,0 @@
-const assert=require('node:assert/strict'),fs=require('node:fs'),path=require('node:path'),T=require('../../compiler'),A=require('../../trash-ai.cjs');
-(async()=>{A.setRoot('.');const p='games/chess/chess.trash',src=fs.readFileSync(p,'utf8'),map=await A.request({p,m:'map'});assert.equal(map.f.length,26);const stats=await A.request({m:'stats'});assert(['hf','tiktoken'].includes(stats.backend));assert(stats.inputTokens>0);assert.equal((await A.request({i:map.i,m:'full'})).s,src);const list=[];
-for(const q of ['legal','play','castle','attacked','reset']){const x=await A.request({i:map.i,m:'context',q,d:1});assert(x.targets.includes(q),q);assert(x.s.includes('$'+q+'('),q);assert(x.f.some(v=>v.startsWith(q+'(')));list.push({q,response:x})}
-let target=await A.request({i:map.i,m:'get',g:['legal'],d:0});assert(src.includes(target.s));let edit=target.s.replace('^','^');assert.equal(edit,target.s);const a=await A.request({i:map.i,c:[['reset'],['play',12,28,5],['turn']]});assert.equal(a.r[1][0],1);
-let n=await A.request({i:map.i,m:'context',q:'неизвестный запрос'});assert.equal(n.targets.length,0);assert(n.f.length>0);
-await assert.rejects(()=>A.request({p:'../trash-ai-07/best.trash',m:'map'}),/Outside/);await assert.rejects(()=>A.request({p:'compiler.js',m:'map'}));await assert.rejects(()=>A.request({s:'>1',p,m:'map'}));
-fs.writeFileSync('tests/ai-shell/context-bench.json',JSON.stringify({map,list,whole:src},null,2));console.log('PASS five graph targets, original source, real chess call, fallback, path guard');
-})().catch(e=>{console.error(e);process.exitCode=1}).finally(()=>A.close())

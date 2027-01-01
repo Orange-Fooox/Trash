@@ -1,7 +1,0 @@
-{
-  "entry": "game.score",
-  "modules": {
-    "game": {"file":"game.trash","use":{"reward":"math.bonus"}},
-    "math": {"file":"math.trash"}
-  }
-}

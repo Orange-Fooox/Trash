@@ -1,3 +1,0 @@
-# Bootstrap source has a 40,000-byte UTF-8 limit; LF is part of the reproducible seed.
-selfhost/compiler.trash text eol=lf
-selfhost/compiler.wasm.b64 text eol=lf

@@ -1,6 +1,0 @@
-Package {
- name: "navigation"
- version: "0.1.0"
- entry: "navigation.begin"
- ffi: Ffi { symbols: ["begin","expand","advance","follow"] }
-}

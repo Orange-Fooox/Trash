@@ -1,2 +1,0 @@
-$twice(input){^input*2}
->twice(21)

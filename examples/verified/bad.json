@@ -1,5 +1,0 @@
-{
-  "op":"patch",
-  "edits":[{"fn":"bag.take","from":"slots[id]-n","to":"slots[id]+n"}],
-  "probe":{"calls":[{"fn":"bag.put","args":[0,8]},{"fn":"bag.take","args":[0,3]}]}
-}

@@ -1,4 +1,0 @@
-const fs=require('node:fs'),c=require('./compiler');const p=__dirname+'/',s=['position','palette-world','world','player','sodium-culling','streaming','gameplay','mode-adapter'].map(n=>fs.readFileSync(p+n+'.trash','utf8')).join('\n');let r=c.verifyPack(s);
-fs.writeFileSync(p+'world-full.trash',s);fs.writeFileSync(p+'world-full.wasm',r.bytes);fs.writeFileSync(p+'world-full.compact.trash',r.compact);
-const a=n=>r.ast.arrays.find(a=>a.name===n).base;
-const l={height:128,chunkSize:16,residentChunks:256,residentSections:2048,minChunk:-65536,maxChunk:65535,dumpOffset:a('dump'),importOffset:a('importbuf'),importCapacity:512,cells:r.ast.cells,bytes:r.bytes.length,memoryBytes:Math.ceil(r.ast.cells*4/65536)*65536,maxFuel:50000};fs.writeFileSync(p+'world-layout.json',JSON.stringify(l,null,2)+'\n');console.log(l);

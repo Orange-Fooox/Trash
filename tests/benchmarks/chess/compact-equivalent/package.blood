@@ -1,6 +1,0 @@
-Package {
- name: "chessbench"
- version: "0.1.0"
- entry: "chessbench.w_reset"
- ffi: Ffi { symbols: ["abs", "sign", "valid", "square", "turn", "info", "clear_position", "set_square", "set_info", "reset", "clear_path", "attack", "attacked", "king", "check", "castle", "pseudo", "legal", "play", "piece_has_move", "has_moves", "position_key", "remember", "repetition", "dead_material", "status"] }
-}
