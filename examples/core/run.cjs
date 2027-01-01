@@ -6,7 +6,7 @@ const T=require('../../compiler.js');
  const source=fs.readFileSync(path.join(__dirname,'numbers.trash'),'utf8');
  const compiled=T.verifyPack(source);
  const result=await T.run(compiled.bytes);
- const expected=['-2147483648','2147483647','7','-5','3','10','1'];
+ const expected=['-2147483648','2147483647','7','-5','3','10','1','1','16','7','10'];
  if(JSON.stringify(result.output)!==JSON.stringify(expected)){
   console.error(result.output);
   process.exit(1);

@@ -51,12 +51,26 @@ function fail(src){
  const type=fail('>1.5');
  assert.match(type.message,/Несовпадение типов/);
  assert.deepEqual([type.details.code,type.details.want,type.details.got],['TYPE','i32','f64']);
- assert.equal(fail('>true').details.hint,'1');
+ assert.equal((await T.run(T.verifyPack('>true;>false;>истина;>ложь').bytes)).output.join(','),'1,0,1,0');
+ assert.equal((await T.run(T.verifyPack('>0x10;>-0x80000000').bytes)).output.join(','),'16,-2147483648');
+ fail('>0x80000000');
+ {
+  const chain=T.verifyPack('$sign(x){if x<0 {return -1} else if x>0 {return 1} else {return 0}}');
+  const fn=await T.createRuntime(chain.bytes);
+  assert.equal(fn.call('sign',-4).value,-1);
+  assert.equal(fn.call('sign',0).value,0);
+  assert.equal(fn.call('sign',9).value,1);
+ }
+ {
+  const arr=T.verifyPack('@a[4];@i=0;a[i]+=5;a[i]++;a[1]=3;a[1]*=4;>a[0];>a[1]');
+  assert.deepEqual((await T.run(arr.bytes)).output,['6','12']);
+ }
+ assert.equal((await T.createRuntime(T.verifyPack('$c(x){^clamp_i32(x,0,10)}').bytes)).call('c',15).value,10);
  assert.match(fail('@a[2];>a').message,/индекс/);
  assert.match(fail('$f(){^1}>f').message,/вызывать/);
  assert.match(fail('for i<3 { }').message,/цикла for/);
- assert.match(fail('@a[2];a[0]+=1').message,/массива нет \+=/);
  assert.equal(fail('>min(1,2)').details.suggest,'min_i32');
+ assert.equal(fail('>clamp(1,0,2)').details.suggest,'clamp_i32');
  assert.match(fail('fn a(x:float){return 1}').message,/Неизвестный тип/);
  assert.match(fail('@x:f64=1e999').message,/конечным/);
 
