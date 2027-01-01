@@ -1,0 +1,21 @@
+name: Trash
+on:
+  push:
+  pull_request:
+permissions:
+  contents: read
+jobs:
+  core:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - run: python3 -m pip install -r requirements-ai.txt
+      - run: node tests/run.cjs --ai
+      - run: node tests/projects/x64-checked.cjs
+      - run: node tests/tests-04-f64.cjs --rust
