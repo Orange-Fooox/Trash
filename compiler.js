@@ -512,18 +512,24 @@ function attachMap(target,bytes){
  if(map)maps.set(target,map);
  return target
 }
-function locate(err,bytes,limit){
- const byFunction=maps.get(bytes),frames=[];
+function locate(err,bytes,limit,modules){
+ const sequence=modules||[{bytes}],frames=[];
+ let byFunction=maps.get(sequence[0].bytes),level=0,previous;
  const stack=String(err.stack||'');
- if(byFunction)for(const m of stack.matchAll(/wasm-function\[(\d+)\]:0x([0-9a-f]+)/gi)){
-   const row=byFunction.get(+m[1]);
+ if(byFunction)for(const m of stack.matchAll(/(?:wasm:\/\/wasm\/([\da-f]+):)?wasm-function\[(\d+)\]:0x([0-9a-f]+)/gi)){
+   if(previous&&m[1]!==previous){
+    level++;if(!sequence[level])break;
+    byFunction=maps.get(sequence[level].bytes)
+   }
+   previous=m[1];
+   const row=byFunction?.get(+m[2]);
    if(!row)continue;
-   const pc=parseInt(m[2],16)-row.start;
+   const pc=parseInt(m[3],16)-row.start;
    if(pc<0||pc>=row.length)continue;
    const pos=row.points.findLast(p=>p[0]<=pc);
-   frames.push({fn:row.fn,line:pos?.[1]??row.line,column:pos?.[2]??row.column})
+   frames.push({fn:(sequence[level].name?sequence[level].name+'.':'')+row.fn,line:pos?.[1]??row.line,column:pos?.[2]??row.column})
  }
- if(limit)err.message='Лимит шагов: '+limit;
+ if(limit)err.message=modules?'Step limit: '+limit:'Лимит шагов: '+limit;
  if(frames.length){
    const {fn,line,column}=frames[0];
    const code=limit?'FUEL':/by zero/.test(err.message)?'DIV_ZERO':

@@ -14,6 +14,13 @@ const {spawnSync}=require('node:child_process');
      })
    }
  }
+ const {Project}=require('../project.cjs'),p=new Project();
+ p.build({entry:'y.main',modules:{x:{file:'x.trash'},y:{file:'y.trash',use:{divide:'x.d'}}}},
+  new Map([['x','$d(n){\n^2/n}'],['y','$main(){^divide(0)}']]));
+ assert.throws(()=>p.runtime().call(),e=>{
+  assert.deepEqual(e.details.frames.map(x=>x.fn),['x.d','y.main']);
+  assert.equal(e.details.frames[0].line,2);return true
+ });
  const q=spawnSync(process.execPath,['trash-ai.cjs'],{input:'{"m":"check","s":">1"}\n',encoding:'utf8',env:{...process.env,TRASH_TOKENIZER_PYTHON:'nonexistent-python-trash-test'}});
  assert.match(JSON.parse(q.stdout).e,/TRASH_TOKENIZER_PYTHON/);
  console.log('PASS runtime source locations, stack and missing Python')

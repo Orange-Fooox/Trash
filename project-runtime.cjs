@@ -10,7 +10,7 @@ function runtime(items,entry,maxSteps,profiler,state){
   if(!Number.isInteger(maxSteps)||maxSteps<1||maxSteps>50000)fail('Expected 1..50000 steps');
   const instances=state?.instances??new Map(),groups=new Map();
   const fuel=new WebAssembly.Global({value:'i32',mutable:true},0);
-  let output=[],length=0;
+  let output=[],length=0,trace=[];
   function push(value){
    const s=String(value);length+=s.length;
    if(output.length>=3000||length>65536)fail('Output limit');
@@ -19,7 +19,13 @@ function runtime(items,entry,maxSteps,profiler,state){
   function link(name){
    if(instances.has(name))return instances.get(name);
    const item=items.get(name),imports=Object.create(null);
-   for(const dep of item.links)imports[dep.name]=link(dep.from)[dep.symbol];
+   for(const dep of item.links){
+    const fn=link(dep.from)[dep.symbol];
+    imports[dep.name]=function trashImport(...args){
+     try{return fn(...args)}
+     catch(err){trace.push({name:dep.from,bytes:items.get(dep.from).bytes});throw err}
+    }
+   }
    const text=(p,n)=>{
     if(p<0||n<0||n>65536||p+n>ex.memory.buffer.byteLength)fail('Invalid string');
     push(Buffer.from(ex.memory.buffer,p,n).toString('utf8'))
@@ -62,9 +68,10 @@ function runtime(items,entry,maxSteps,profiler,state){
    if(args.length!==sig.params.length||args.some((x,i)=>!Number.isFinite(x)||
     (sig.params[i]==='i32'&&(!Number.isInteger(x)||x<-2147483648||x>2147483647))))fail('Invalid arguments');
    const ex=link(module);
-   output=[];length=0;fuel.value=maxSteps;
+   output=[];length=0;trace=[];fuel.value=maxSteps;
    let value;
-   try{value=ex[fn](...args)}catch(e){if(fuel.value<0)fail('Step limit: '+maxSteps);throw e}
+   try{value=ex[fn](...args)}catch(e){trace.push({name:module,bytes:items.get(module).bytes});
+    throw T.locate(e,null,fuel.value<0?maxSteps:0,trace)}
    return {value,output,steps:maxSteps-fuel.value}
   }}
 }

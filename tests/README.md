@@ -1,6 +1,6 @@
 # Проверки Trash
 
-Запуск из корня репозитория (Node.js 22+):
+Запуск из корня репозитория (Node.js 24):
 
 ```sh
 node tests/run.cjs
@@ -27,7 +27,18 @@ node tests/chess-browser-test.cjs
 
 `browser-test.cjs` — исходный дополнительный сценарий Studio. Скриншоты и временный WASM сохраняются в `tests/results/`.
 
-## Компилятор и AI Shell 0.6 RC1
+## R48–R54
+
+[Справочник, сборка и ограничения](../LANGUAGE.md). Для нативной проверки под Windows используй Developer PowerShell x64, под Linux нужны cc и objcopy.
+
+~~~sh
+node tests/projects/x64-checked.cjs
+node tests/native-exe.cjs
+node selfhost/parity.cjs
+node selfhost/bootstrap.cjs
+~~~
+
+## Компилятор и AI Shell 0.7 RC1
 
 ```sh
 python3 -m pip install -r requirements-ai.txt

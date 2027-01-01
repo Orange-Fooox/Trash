@@ -14,6 +14,13 @@ Trash — экспериментальный компилятор компакт
 
 Сборка и тесты рассчитаны на Node 24. Команда `npm test` проверяет ядро. Для AI Shell установи `python -m pip install -r requirements-ai.txt` и запусти `npm run test:ai`. Если команда python3 недоступна, укажи путь к интерпретатору в TRASH_TOKENIZER_PYTHON.
 
+## R48–R54 · [Справочник языка](LANGUAGE.md)
+
+- [Самокомпилятор на Trash](selfhost/compiler.trash) собирает собственный исходник в WASM. Для проверки запусти `node selfhost/parity.cjs`.
+- [Пример для Windows и Linux x64](examples/native/score.trash) собирается командой `node native.cjs examples/native/score.trash score score.exe`. В Windows нужны MSVC и Windows SDK. Запусти `./score.exe 8`, программа выведет 68.
+- Структуры, строки, массивы f64, глобальные скаляры, break/continue, обобщённые функции и анализ эффектов доступны в основном компиляторе. Границы поддержки нативной сборки и самокомпилятора перечислены в справочнике.
+- Модульные проекты поддерживают общую память, обработку срезов в воркерах и генерацию тестов с уменьшением входов для воспроизведения ошибки.
+
 ## Проверяемые правки и x64 · r39–r45
 
 Запусти `node examples/verified/demo.cjs` на Node.js 24. Демо покажет, как сохранить ошибку инвентаря в тест, отклонить сломанную правку, обновить функцию во время игры и сравнить скорость двух реализаций.
@@ -56,7 +63,7 @@ node trash-ai.cjs --root .
 ## Для разработчиков
 
 - [Краткий синтаксис](AI-COMPACT.txt) · [Правила для ИИ и MCP](AI-RULES.md) · [Подсветка Trash в VS Code](editors/vscode/README.md)
-- [Экспериментальный компилятор на самом Trash](https://github.com/Orange-Fooox/Trash/tree/trash-selfhost-candidate/selfhost).
+- [Компилятор на самом Trash](selfhost).
 - Компилятор: `compiler.js`. JSONL: `node trash-cli.cjs`. MCP STDIO: `node trash-mcp.cjs`.
 - Версия AI Shell **0.7.0-rc.1**. Прежние CLI и MCP сохраняют версию протокола 0.4.0.
 - [Проверки и воспроизведение](tests/README.md).

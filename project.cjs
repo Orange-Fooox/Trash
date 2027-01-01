@@ -360,7 +360,7 @@ if(require.main===module){
      for await(const line of lines){
       let reply;
       try{reply=await project.request(JSON.parse(line))}
-      catch(e){reply={error:e.message,line:e.line,column:e.column,testId:e.testId}}
+      catch(e){reply={error:e.message,line:e.line,column:e.column,...e.details,testId:e.testId}}
       if(counter){
        try{
         const {counts:[input,output]}=await counter.count([line,JSON.stringify(reply)]);
