@@ -6,7 +6,7 @@
 
 [![Проверки main](https://github.com/Orange-Fooox/Trash/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/Orange-Fooox/Trash/actions/workflows/ci.yml)
 
-Версия **0.7.0 RC3 (R59)** · [Справочник](docs/LANGUAGE.md) · [Документация](docs/README.md) · [Apache-2.0](LICENSE)
+Версия **0.7.0 RC3 (R59)** · [Справочник](docs/reference/README.md) · [Документация](docs/README.md) · [Apache-2.0](LICENSE)
 
 Автор: [Orange-Fooox](https://github.com/Orange-Fooox) · Участник разработки: [Алиса (ИИ)](docs/CONTRIBUTORS.md)
 
@@ -77,10 +77,12 @@ node trash-ai.cjs --root .
 
 ## Документация
 
-- [Язык](docs/LANGUAGE.md)
+- [Справочник по темам](docs/reference/README.md) · [Спецификация](docs/LANGUAGE.md)
 - [AI Shell](docs/AI-SHELL.md)
 - [Правила ИИ и MCP](docs/AI-RULES.md)
 - [VS Code](editors/vscode/README.md)
+- [Сравнение с Python, Rust и Lua](docs/COMPARISON.md)
+- [Как участвовать в разработке](CONTRIBUTING.md)
 - [История изменений](CHANGELOG.md)
 - [Дорожная карта](ROADMAP.md)
 - [Лицензия](LICENSE)

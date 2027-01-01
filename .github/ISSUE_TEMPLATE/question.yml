@@ -1,0 +1,47 @@
+name: 'Вопрос / Question'
+description: 'Задать вопрос об использовании Trash / Ask how to use Trash.'
+title: '[Question] '
+body:
+  - type: markdown
+    attributes:
+      value: |
+        **RU / EN:** Короткий вопрос и контекст помогут ответить быстрее. Не прикладывайте ключи API или личные данные.
+        A short question and context help others answer. Do not include API keys or private data.
+  - type: input
+    id: version
+    attributes:
+      label: 'Версия Trash / Trash version'
+      description: 'Версия или SHA, если известно / Release or commit, if known.'
+  - type: input
+    id: platform
+    attributes:
+      label: 'Платформа / Platform'
+      description: 'Где возник вопрос? / Where did this come up?'
+      placeholder: 'Studio, Node.js CLI, AI Shell, x64...'
+  - type: textarea
+    id: question
+    attributes:
+      label: 'Вопрос / Question'
+      description: 'Что нужно объяснить? / What would you like to understand?'
+    validations:
+      required: true
+  - type: textarea
+    id: repro
+    attributes:
+      label: 'Что уже пробовали / What you tried'
+      description: 'Команда, минимальный код, раздел документации или последовательность действий / Command, minimal code, docs page, or steps.'
+  - type: textarea
+    id: expected
+    attributes:
+      label: 'Что хотели получить / Expected behavior'
+      description: 'Если вопрос о конкретном сценарии / If the question is about a specific workflow.'
+  - type: textarea
+    id: actual
+    attributes:
+      label: 'Что получилось / Actual behavior'
+      description: 'Результат или ошибка, если есть / Output or error, if any.'
+  - type: textarea
+    id: tests
+    attributes:
+      label: 'Проверки / Tests'
+      description: 'Какие проверки запускали, если запускали? / What checks did you run, if any?'

@@ -6,6 +6,7 @@ const scripts=[
  'tests/projects/properties.cjs',
  'tests/projects/shared.cjs',
  'tests/handbook.cjs',
+ 'tests/reference.cjs',
  'tests/contracts.cjs',
  'tests/language.cjs',
  'tests/diagnostics.cjs',
