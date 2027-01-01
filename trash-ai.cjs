@@ -147,7 +147,7 @@ async function request(q){
  const sig=new Map(r.ast.functions.map(f=>[f.name,f.localTypes.slice(0,f.params.length)]));sig.set('run',[]);
  // Validate entire batch before running; new WASM instance per request, no cross-request mutable program state.
  for(const c of calls){if(!Array.isArray(c)||!sig.has(c[0])||c.length!==sig.get(c[0]).length+1||!c.slice(1).every((x,j)=>typeof x==='number'&&Number.isFinite(x)&&(sig.get(c[0])[j]==='f64'||Number.isInteger(x)&&x>=-2147483648&&x<=2147483647)))fail('Invalid call: '+c?.[0])}
- let module=modules.get(r);if(!module){module=await WebAssembly.compile(r.bytes);modules.set(r,module)}
+ let module=modules.get(r);if(!module){module=T.attachMap(await WebAssembly.compile(r.bytes),r.bytes);modules.set(r,module)}
  let runtime=await T.createRuntime(module),total=0,n=0,out=[];
  for(const c of calls){const v=runtime.call(c[0],...c.slice(1));total+=v.steps;n+=v.output.join('').length;if(total>250000||n>65536)fail('Request limit');out.push([value(v.value),v.output,v.steps])}
  i=remember(s,r);return {i,r:out}
@@ -156,7 +156,7 @@ function error(e){e=T.explainRuntime(e);return {e:e.message,l:e.line??null,c:e.c
 async function main(){
  const rl=readline.createInterface({input:process.stdin,crlfDelay:Infinity});
  for await(const line of rl){if(!line.trim())continue;let q;try{if(line.length>100000)fail('Request too long');q=JSON.parse(line);if(q.method){let result;switch(q.method){
- case'initialize':result={protocolVersion:'2025-06-18',capabilities:{tools:{}},serverInfo:{name:'trash-ai',version:'0.6.0-rc.2'}};break;
+ case'initialize':result={protocolVersion:'2025-06-18',capabilities:{tools:{}},serverInfo:{name:'trash-ai',version:require('./package.json').version}};break;
  case'ping':result={};break;
  case'tools/list':result={tools:[tool]};break;
  case'tools/call':{if(q.params?.name!=='trash')fail('Unknown tool');try{result={content:[{type:'text',text:JSON.stringify(await request(q.params.arguments))}]}}catch(e){result={isError:true,content:[{type:'text',text:JSON.stringify(error(e))}]}}break}

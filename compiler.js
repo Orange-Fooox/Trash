@@ -169,7 +169,7 @@ function parse(src,links=[]){
   if(t.k==='id'&&/^(for|foreach|loop)$/i.test(t.v))throw new TrashError(t,'В Trash нет цикла for; используй ~n{...} или &условие{...}',{hint:'~n{...}'});
   throw new TrashError(t,'Неизвестная команда: '+t.v)
  }
- function body(inner){const a=[];seps();while(!is('eof')&&!is('}')){let s=stmt();if(s)a.push(s);seps()}if(!inner&&!is('eof'))throw new TrashError(peek(),'Лишняя закрывающая }');return a}
+ function body(inner){const a=[];seps();while(!is('eof')&&!is('}')){const token=peek();let s=stmt();if(s){s.t=token;a.push(s)};seps()}if(!inner&&!is('eof'))throw new TrashError(peek(),'Лишняя закрывающая }');return a}
  run.body=body(false);
  // Project imports are signatures, not source stubs. They use the same
  // arity/type checks as local calls and have no body to inline or export.
@@ -251,6 +251,34 @@ const enc=new TextEncoder(),dec=new TextDecoder();
 const u=n=>{let v=[];do{let b=n&127;n>>>=7;v.push(b|(n?128:0))}while(n);return v};
 const signed=n=>{let v=[],end=false;n|=0;while(!end){let b=n&127;n>>=7;end=(n===0&&(b&64)===0)||(n===-1&&(b&64)!==0);v.push(b|(end?0:128))}return v};
 const str=s=>{let b=[...enc.encode(s)];return [...u(b.length),...b]},vec=a=>[...u(a.length),...a.flat()],sec=(id,a)=>[id,...u(a.length),...a];
+// Keep source locations beside the binary, so pack and translation retain
+// identical bytecode even when spelling and whitespace differ.
+const maps = new WeakMap();
+function attachMap(target,bytes){
+ const map=maps.get(bytes);
+ if(map)maps.set(target,map);
+ return target
+}
+function locate(err,bytes,limit){
+ const byFunction=maps.get(bytes),frames=[];
+ const stack=String(err.stack||'');
+ if(byFunction)for(const m of stack.matchAll(/wasm-function\[(\d+)\]:0x([0-9a-f]+)/gi)){
+   const row=byFunction.get(+m[1]);
+   if(!row)continue;
+   const pc=parseInt(m[2],16)-row.start;
+   if(pc<0||pc>=row.length)continue;
+   const pos=row.points.findLast(p=>p[0]<=pc);
+   frames.push({fn:row.fn,line:pos?.[1]??row.line,column:pos?.[2]??row.column})
+ }
+ if(limit)err.message='Лимит шагов: '+limit;
+ if(frames.length){
+   const {fn,line,column}=frames[0];
+   const code=limit?'FUEL':/by zero/.test(err.message)?'DIV_ZERO':
+    /unreachable/.test(err.message)?'BOUNDS_OR_TRAP':'RUNTIME';
+   Object.assign(err,{line,column,details:{fn,code,frames}})
+ }
+ return err
+}
 function generate(ast,genOptions={}){
  const options=genOptions,wt=t=>t==='f64'?0x7c:0x7f;
  const deps=ast.links??[],trace=2+deps.length,start=trace+(options.profile?1:0);
@@ -286,7 +314,10 @@ function generate(ast,genOptions={}){
  const fuelIndex=start+1+ast.functions.length;
  const fuelMode=options.fuelMode||(options.autoFuel?'inline':'call');
  const tickOps=[0x23,0,0x41,1,0x6b,0x24,0,0x23,0,0x41,0,0x48,0x04,0x40,0x00,0x0b];
+ const records=[];
  function fn(f,isRun){
+  const points=[];
+  function mark(t){if(t)points.push([code.length,t.line,t.column])}
   const options=f.hasFloat?{...genOptions,noPureGroup:true,noAffineGroup:true,noLocalFuel:true,noRangeProof:true,noArrayOpt:true,noMemFusion:true,noStoreForward:true,noUnroll:true}:genOptions;
   const code=[],temp=f.locals.size+f.loops,emit=(...x)=>code.push(...x),icon=n=>emit(0x41,...signed(n)),get=n=>emit(0x20,...u(n)),set=n=>emit(0x21,...u(n)),call=n=>emit(0x10,...u(n));
   let fastMeter=false;const meter=temp+7;
@@ -818,7 +849,7 @@ function generate(ast,genOptions={}){
   }
   function alwaysReturns(list){const last=list.at(-1);return !!last&&(last.k==='ret'||(last.k==='if'&&alwaysReturns(last.b)&&alwaysReturns(last.e)))}
   function b(list){for(let j=0;j<list.length;j++){
-  const s=list[j];
+  const s=list[j];mark(s.t);
   if(!options.noPureGroup&&['let','set','ret'].includes(s.k)){
    let group=[],count=0;
    for(let k=j;k<list.length;k++){let q=list[k];if(!['let','set','ret'].includes(q.k))break;let z=rewrite(q.x);if(!z)break;group.push({q,z});count+=1+z.cost;if(q.k==='ret')break}
@@ -976,6 +1007,7 @@ function generate(ast,genOptions={}){
   }
   if(vectorUsed)groups.push([1,0x7b]);
   const fun=[...u(groups.length),...groups.flatMap(([n,t])=>[...u(n),t]),...code];
+  records.push({fn:f.name,line:f.span?.start[0]??1,column:f.span?.start[1]??1,points,length:code.length});
   return [...u(fun.length),...fun];
  }
  const fuelBody=[0,...tickOps,0x0b],bodies=[fn(ast.run,true),...ast.functions.map(f=>fn(f,false)),...(fuelMode==='call'?[[...u(fuelBody.length),...fuelBody]]:[])],imports=vec([[...str('trash'),...str('number'),0,0],[...str('trash'),...str('text'),0,1],
@@ -1002,9 +1034,18 @@ function generate(ast,genOptions={}){
  exports[0]=[...str('run'),0,...u(exportIds[0])];
  ast.functions.forEach((f,i)=>exports.push([...str(f.name),0,...u(exportIds[1+i])]));
  const pages=Math.max(1,Math.ceil(offset/65536));
+ const trailer=data.length?sec(11,vec(data)):[];
  const bytes=new Uint8Array([0,97,115,109,1,0,0,0,...sec(1,vec(types)),...sec(2,imports),
   ...sec(3,vec(signatures.map(u))),...sec(5,[1,1,...u(pages),...u(pages)]),
-  ...sec(6,vec(globals)),...sec(7,vec(exports)),...sec(10,vec(bodies)),...(data.length?sec(11,vec(data)):[])]);
+  ...sec(6,vec(globals)),...sec(7,vec(exports)),...sec(10,vec(bodies)),...trailer]);
+ let end=bytes.length-trailer.length;
+ const map=new Map();
+ for(let i=bodies.length-1;i>=0;i--){
+   const row=records[i];
+   if(row)map.set(start+i,{...row,start:end-row.length});
+   end-=bodies[i].length
+ }
+ maps.set(bytes,map);
  if(!WebAssembly.validate(bytes))throw Error('Ошибка внутренней генерации WASM');return bytes
 }
 const name=i=>i<26?String.fromCharCode(97+i):'a'+i;
@@ -1038,7 +1079,7 @@ async function createRuntime(bytes,options={}){
  return {call(name,...args){
   if(name==='memory'||typeof instance.exports[name]!=='function')throw Error('Неизвестная функция экспорта');
   steps=0;output=[];siz=0;if(fuel&&!budget)fuel.value=max;
-  let value;try{value=instance.exports[name](...args)}catch(err){if(fuel&&fuel.value<0)throw Error('Лимит шагов: '+max);throw err}
+  let value;try{value=instance.exports[name](...args)}catch(err){throw locate(err,bytes,fuel&&fuel.value<0?max:0)}
   if(fuel)steps=max-fuel.value;return {value,output:[...output],steps}
  },exports:instance.exports}
 }
@@ -1053,5 +1094,5 @@ function explainRuntime(err){
  }
  return err
 }
-const API={lex,parse,compile,run,createRuntime,verifyPack,compact,TrashError,same,explainRuntime};if(typeof module==='object'&&module.exports)module.exports=API;else root.Trash=API;
+const API={attachMap,locate,lex,parse,compile,run,createRuntime,verifyPack,compact,TrashError,same,explainRuntime};if(typeof module==='object'&&module.exports)module.exports=API;else root.Trash=API;
 })(typeof globalThis!=='undefined'?globalThis:this);
