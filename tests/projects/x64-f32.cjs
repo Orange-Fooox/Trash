@@ -2,6 +2,7 @@
 const assert=require('node:assert/strict'),fs=require('node:fs'),path=require('node:path'),os=require('node:os');
 const {execFileSync:exec}=require('node:child_process');
 const T=require('../../compiler'),{compileCheckedObject:compile}=require('../../x64.cjs');
+const {link,getWindowsToolchain}=require('../../native.cjs');
 const source=`@iarr[2];@a[32]:f32;@g:f32=2.5f32;
 $add(x:f32,y:f32):f32{^x+y}
 $sub(x:f32,y:f32):f32{^x-y}
@@ -65,6 +66,7 @@ async function tests(){
  }
  for(let j=0;j<1200;j++)add('mask',[j%9,val(rnd()),val(rnd()),val(rnd())]);
  for(let n=0;n<12;n++)for(let fuel=0;fuel<=40;fuel++)add('nested',[1.125,-.25,n],fuel);
+ for(const v of edge)for(const i of [-1,0,4,5])add('mask',[i,v,v,v]);
  add('top',[]);add('const',[]);
  return Int32Array.from(rows)
 }
@@ -116,11 +118,24 @@ _mm_setcsr(orig);printf("%d",count);return 0;
 }`;
  let file=path.join(dir,'host.c'),exe=path.join(dir,'run-'+format+(win?'.exe':''));
  fs.writeFileSync(file,host);
- if(win)exec('cl',['/nologo','/O2','/MT',file,...objects,'/Fe:'+exe],{cwd:dir});
+ if(win){const {cc,env}=getWindowsToolchain();exec(cc,['/nologo','/O2','/MT',file,...objects,'/Fe:'+exe],{cwd:dir,env});}
  else exec('cc',['-O2','-Wall','-Wextra',file,...objects,'-Wl,-z,noexecstack','-o',exe],{cwd:dir});
  let count=Number(exec(exe,[],{input:Buffer.from(rows.buffer),timeout:20000}));assert.equal(count,rows.length/(21+ast.cells));
  console.log('PASS checked f32',format,count,'cases, exact binary32 (NaNs by category), memory, fuel, guard words and MXCSR restore');
 }
+function standalone(dir){
+ const exe=path.join(dir,'standalone'+(process.platform==='win32'?'.exe':''));
+ link('@gain:f32=1.25f32;$f(x:f32,n):f32{^x*gain+i32_to_f32(n)}','f',exe);
+ assert.equal(Number(exec(exe,['2.0','3']).toString()),5.5);
+ assert.throws(()=>exec(exe,['not_float','3']));
+ assert.throws(()=>link('$f(x:f32):f32{^x}','f',exe),/already exists/);
+ const t=path.join(dir,'conversion'+(process.platform==='win32'?'.exe':''));
+ link('$f(x:f32){^trunc_i32_f32(x)}','f',t);
+ assert.equal(Number(exec(t,['-2147483648']).toString()),-2147483648);
+ try{exec(t,['inf']);assert.fail('conversion should trap')}catch(e){assert.equal(e.status,6)}
+ console.log('PASS standalone f32 executable (typed arguments, initial bits, conversion status, no overwrite)');
+}
 (async()=>{let rows=await tests(),dir=fs.mkdtempSync(path.join(os.tmpdir(),'trash-native-f32-'));try{
  for(const f of process.platform==='win32'?['coff']:['elf','coff'])check(f,dir,rows)
+ standalone(dir)
 }finally{fs.rmSync(dir,{recursive:true,force:true})}})().catch(e=>{console.error(e);process.exitCode=1});

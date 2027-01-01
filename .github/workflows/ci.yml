@@ -40,3 +40,4 @@ jobs:
       - run: node tests/native-exe.cjs
       - run: node selfhost/parity.cjs
       - run: node selfhost/f32-test.cjs
+      - run: node tests/projects/x64-f32.cjs

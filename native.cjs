@@ -62,7 +62,7 @@ function link(src,fn,target){
   return {target,entry:fn,arguments:l.arity,bytes:fs.statSync(target).size}
  }finally{fs.rmSync(dir,{recursive:true,force:true})}
 }
-module.exports={link};
+module.exports={link,getWindowsToolchain:windows};
 if(require.main===module)try{
  const [source,fn,out]=process.argv.slice(2);
  if(!source||!fn||!out)throw Error('Usage: node native.cjs FILE.trash FUNCTION OUTPUT');

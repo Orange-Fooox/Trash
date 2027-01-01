@@ -74,6 +74,18 @@ async function main(){
  for(let k=0;k<1000;k++)compare('mask',[k%9,value(rnd()),value(rnd()),value(rnd())],50000,true);
  for(let n=0;n<16;n++)for(let f=0;f<36;f++)compare('nested',[1.125,-.25,n],f);
  compare('const',[]);compare('widearr',[1,Math.PI],50000,true);
+ // Captured f32 state uses WASM globals in selfhost. Its storage need not be
+ // identical to the stage0 linear-memory layout; functions must agree.
+ let globals=0;
+ for(const initial of ['-0.0f32','0.0f32','-1.5f32','7.006492321624086e-46f32','3.4028234663852886e38f32']){
+  const src='@g:f32='+initial+';$get():f32{^g}$setg(x:f32):f32{g=x;^g}$mut(x:f32):f32{g+=x;g*=1.25f32;^g}';
+  const a=await T.createRuntime(c(src)),b=await T.createRuntime(T.compile(src).bytes);
+  const check=(name,...args)=>{assert(sam(a.call(name,...args).value,b.call(name,...args).value),src+' '+name);globals++};
+  check('get');
+  for(const v of [-0,0,NaN,Infinity,-Infinity,Math.fround(2**(-149)),1.25,16777216]){check('setg',v);check('get');check('mut',v);check('get')}
+ }
+ assert.throws(()=>c('@g:f32=3.4028235677973366e38f32;$f():f32{^g}'));
+
  const decimal=['0.0','-0.0','1.1754943508222875e-38','1.401298464324817e-45','7.006492321624085e-46','7.006492321624086e-46','3.4028234663852886e38','3.4028235677973366e38','16777217.0','1.000000059604644775390625'];
  for(let i=0;i<1000;i++)decimal.push((rnd()%2?'-':'')+(rnd()%9+1)+'.'+rnd()+rnd()+'e'+(rnd()%110-65));
  for(const s of decimal){const src='$f():f32{^'+s+'f32}';const expected=Math.fround(Number(s));
@@ -81,6 +93,6 @@ async function main(){
   else {const x=await T.createRuntime(c(src));assert.equal(bits(x.call('f').value),bits(expected),src);lit++}
  }
  for(const bad of ['$f(x:f32):f32{^x+1.0}','$f(x:f32):f32{^x%1.0f32}','$f(x:f32){^trunc_i32(x)}','@a[3]:f32;$f(){^sum_i32(a,0,3)}','@a[24]:f32;$f(i,x:f32){^mask4_f32(a,i,8,23,x,x,x)}','@a[32]:f32;$f(i,x:f32){^mask4_f32(a,i,8,24,x+1.0f32,x,x)}','@a[3]:f32;$f(){^wread(a,0,0,1)}']){assert.throws(()=>c(bad),bad);rejected++;}
- console.log('PASS selfhost f32 parity',JSON.stringify({tests,memoryFuel:mem,literalBits:lit,rejected}));
+ console.log('PASS selfhost f32 parity',JSON.stringify({tests,memoryFuel:mem,literalBits:lit,globals,rejected}));
 }
 main().catch(e=>{console.error(e);process.exitCode=1});
