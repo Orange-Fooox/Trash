@@ -1,15 +1,23 @@
 #!/usr/bin/env node
 'use strict';
 const T=require('./compiler');
+const H=require('./src/limits.cjs');
+let policy;try{policy=H.hostPolicy(require.main===module?process.argv.slice(2):[])}catch(e){if(require.main!==module)throw e;H.startupError(e);return}
 const readline=require('node:readline'),G=require('./src/ai/graph.cjs'),fs=require('node:fs'),path=require('node:path'),crypto=require('node:crypto'),TOK=require('./src/ai/tokenizer-client.cjs');
 // Session-local, bounded immutable compiled programs; numeric content fingerprints are stable on reload.
 const RULES='i32 default. @x=1;@a[8];a[i]=x;x=expr;x++;x+=e;>expr;>"text";$f(x){^expr} f(2);~n{…} &e{…} ?e{…}:{…}. ;/newline. Comments // # /* */. i32 min -2147483648. :f32/:f64 types; f32 literals 1.0f32, e.g. $f(x:f64):f64{^x/2.0}. Literals 1.0, 1., .5, 1e3. f64(x),trunc_i32,floor_f64,abs_f64,round_f32, i32_to_f32, to_f32, to_f64, trunc_i32_f32, sqrt_f32, clamp_f32, norm3_f32, abs_i32,min_i32,max_i32,clamp_i32. true/false=1/0. Hex 0x10. else if. a[i]+=e. + - * / % == != < > <= >= && || !. band/bor/bxor/shl/shr/ushr. Global i32 arrays. sum_i32(a,start,n), dot_i32(a,b,i,n) or (a,b,i,j,n). dot_i16 same, signed halfword offsets, low half first. Checked, n steps. 50k steps/call.';
 let root=null,lastCount=null;function setRoot(p){root=fs.realpathSync(p);if(!fs.statSync(root).isDirectory())throw Error('Root must be directory')}
 function readSource(p){if(!root)fail('Project root not configured');if(typeof p!=='string'||path.isAbsolute(p)||!p.endsWith('.trash'))fail('Relative .trash file required');const within=f=>{const rel=path.relative(root,f);if(!rel||rel==='..'||rel.startsWith('..'+path.sep)||path.isAbsolute(rel))fail('Outside project root');return f};
  const f=within(fs.realpathSync(within(path.resolve(root,p))));
- if(!f.endsWith('.trash'))fail('Relative .trash file required');const st=fs.statSync(f);if(!st.isFile()||st.size>160000)fail('Invalid file');const s=fs.readFileSync(f,'utf8');if(s.length>40000)fail('Source too large');return s}
+ if(!f.endsWith('.trash'))fail('Relative .trash file required');const st=fs.statSync(f);if(!st.isFile())fail('Invalid file');if(st.size>policy.limits.sourceUnits*4)throw new T.TrashError(null,'Source file too large',{code:'LIMIT_SOURCE_FILE_BYTES',limit:'sourceBytes',used:st.size,maximum:policy.limits.sourceUnits*4,hardMaximum:T.HARD_LIMITS.sourceUnits*4,hint:'Настрой --max-source-units=N или разбей исходник на модули.'});const s=fs.readFileSync(f,'utf8');T.checkSource(s,policy.limits);return s}
 const tool={name:'trash',description:'Compile/run Trash. '+RULES+' Send s=source OR i=prior ID OR p=relative .trash file under configured root; e=[[old,new] or [function,old,new] or [line,col,old,new]] edits a saved source (1-based). Failed check returns draft: retry with i=draft and e; c=[[function,...args]] calls (default run). m=map (dependency map), get (g=targets + deps), context (q=search symbols, automatic deps), full|check|pack|wasm|stats. d=0..4 depth; b=context token limit, default 1200. stats=last local input count. Omit m for run.',inputSchema:{type:'object',properties:{s:{type:'string'},p:{type:'string'},q:{type:'string'},g:{type:'array',items:{type:'string'}},d:{type:'integer'},b:{type:'integer'},i:{type:'integer',minimum:1},e:{type:'array',items:{type:'array',items:{type:['string','integer']}}},c:{type:'array',items:{type:'array',items:{}}},m:{enum:['check','pack','wasm','map','get','context','full','stats']}},additionalProperties:false}};
 const fail=s=>{throw Error(s)};
+function describePolicy(){
+ if(policy.maxSteps!==T.DEFAULT_STEPS)tool.description=tool.description.replace('50k steps/call.',policy.maxSteps+' steps/call.');
+ const changes=Object.keys(policy.limits).filter(k=>policy.limits[k]!==T.DEFAULT_LIMITS[k]);
+ if(changes.length)tool.description+=' Host limits: '+changes.map(k=>k+'='+policy.limits[k]).join(', ')+'.';
+ if(policy.limits.sourceUnits!==T.DEFAULT_LIMITS.sourceUnits)tool.inputSchema.properties.s.maxLength=policy.limits.sourceUnits
+}
 const cache=new Map(),drafts=new Map(),modules=new WeakMap();
 const idFor=s=>parseInt(crypto.createHash('sha256').update(s).digest('hex').slice(0,13),16)+1;
 function remember(s,r){
@@ -43,7 +51,7 @@ function edit(s,pair){
   let base=0,section=s;
   if(pair.length===3){
    if(typeof pair[0]!=='string')fail('Invalid edit');
-   const f=T.parse(s).functions.find(x=>x.name===pair[0]);
+   const f=T.parse(s,[],policy.limits).functions.find(x=>x.name===pair[0]);
    if(!f)fail('Unknown edit function: '+pair[0]);
    base=offset(s,...f.span.start);
    section=s.slice(base,offset(s,...f.span.end))
@@ -52,15 +60,14 @@ function edit(s,pair){
   if(first<0||section.indexOf(from,first+1)>=0)fail('Edit must match exactly once in selected scope');
   pos=base+first
  }
- if(s.length-from.length+to.length>40000)fail('Source too large');
- return s.slice(0,pos)+to+s.slice(pos+from.length)
+ const edited=s.slice(0,pos)+to+s.slice(pos+from.length);T.checkSource(edited,policy.limits);return edited
 }
 function value(v){if(v===undefined)return null;if(Object.is(v,-0))return '-0';if(!Number.isFinite(v))return String(v);return v}
 // Bound derived data to the compiled program's lifetime. Cache serialized
 // output, never mutable objects handed to a caller. Input is still counted.
 const graphs=new WeakMap(),lastSelection=new WeakMap(),packed=new WeakMap(),exportsWasm=new WeakMap();
 function manualBytes(r,s){
- if(!exportsWasm.has(r))exportsWasm.set(r,T.compile(s,{skipCompact:true}).bytes);
+ if(!exportsWasm.has(r))exportsWasm.set(r,T.compile(s,{skipCompact:true,limits:policy.limits}).bytes);
  return exportsWasm.get(r)
 }
 async function selectContext(q,s,r){
@@ -125,37 +132,38 @@ async function request(q){
  // Keep the downloadable module's manual __fuel ABI. The in-process
  // version resets its own fuel only at external entry points.
  const reuse=old?.r&&s===old.source;
- if(q.m==='pack'&&reuse&&packed.has(old.r))return {i:remember(s,old.r),s:packed.get(old.r)};
+ if(q.m==='pack'&&reuse&&packed.has(old.r))return H.addWarnings({i:remember(s,old.r),s:packed.get(old.r)},old.r.warnings??[]);
  let r;
- try{r=reuse?old.r:T.compile(s,{skipCompact:true,autoFuel:true})}
+ try{r=reuse?old.r:T.compile(s,{skipCompact:true,autoFuel:true,limits:policy.limits})}
  catch(e){
-  if(q.m==='check'&&e instanceof T.TrashError&&s.length<=40000)
+  if(q.m==='check'&&e instanceof T.TrashError&&s.length<=policy.limits.sourceUnits)
    e.details={...e.details,draft:remember(s,null)};
   throw e
  }
  let i;
  if(['map','get','context'].includes(q.m))return selectContext(q,s,r);
- if(q.m==='full'){i=remember(s,r);return {i,s}}
- if(q.m==='check'){i=remember(s,r);return {i}}
+ if(q.m==='full'){i=remember(s,r);return H.addWarnings({i,s},r.warnings??[])}
+ if(q.m==='check'){i=remember(s,r);return H.addWarnings({i},r.warnings??[])}
  if(q.m==='pack'){const candidates=new Set([T.compact(r.ast)]);for(const arrays of [true,false])for(const functions of [true,false])for(const threshold of [3,8,15])for(let seed=0;seed<24;seed++)candidates.add(T.compact(r.ast,{arrays,functions,threshold,seed}));
-  const texts=[...candidates];let best=texts[0],score=Infinity;for(let at=0;at<texts.length;at+=128){const batch=texts.slice(at,at+128),result=await TOK.count(batch);for(let j=0;j<batch.length;j++)if(result.counts[j]<score){score=result.counts[j];best=batch[j]}}
-  if(!T.same(r.bytes,T.compile(best,{skipCompact:true,autoFuel:true}).bytes))fail('Token optimization changed WASM');
-  if(!T.same(manualBytes(r,s),T.compile(best,{skipCompact:true}).bytes))fail('Packed export changed WASM');
-  packed.set(r,best);i=remember(s,r);return {i,s:best}}
- if(q.m==='wasm'){const bytes=manualBytes(r,s);i=remember(s,r);return {i,b:Buffer.from(bytes).toString('base64')}}
+  const texts=[...candidates].filter(x=>x.length<=policy.limits.sourceUnits);if(!texts.length)texts.push(s);let best=texts[0],score=Infinity;for(let at=0;at<texts.length;at+=128){const batch=texts.slice(at,at+128),result=await TOK.count(batch);for(let j=0;j<batch.length;j++)if(result.counts[j]<score){score=result.counts[j];best=batch[j]}}
+  try{T.lex(best,policy.limits)}catch(e){if(e.details?.code!=='LIMIT_TOKENS')throw e;best=s}
+  if(!T.same(r.bytes,T.compile(best,{skipCompact:true,autoFuel:true,limits:policy.limits}).bytes))fail('Token optimization changed WASM');
+  if(!T.same(manualBytes(r,s),T.compile(best,{skipCompact:true,limits:policy.limits}).bytes))fail('Packed export changed WASM');
+  packed.set(r,best);i=remember(s,r);return H.addWarnings({i,s:best},r.warnings??[])}
+ if(q.m==='wasm'){const bytes=manualBytes(r,s);i=remember(s,r);return H.addWarnings({i,b:Buffer.from(bytes).toString('base64')},r.warnings??[])}
  let calls=q.c??[['run']];if(!Array.isArray(calls)||calls.length<1||calls.length>128)fail('Calls: 1..128');
  const sig=new Map(r.ast.functions.map(f=>[f.name,f.localTypes.slice(0,f.params.length)]));sig.set('run',[]);
  // Validate entire batch before running; new WASM instance per request, no cross-request mutable program state.
  for(const c of calls){if(!Array.isArray(c)||!sig.has(c[0])||c.length!==sig.get(c[0]).length+1||!c.slice(1).every((x,j)=>typeof x==='number'&&Number.isFinite(x)&&(['f64','f32'].includes(sig.get(c[0])[j])||Number.isInteger(x)&&x>=-2147483648&&x<=2147483647)))fail('Invalid call: '+c?.[0])}
  let module=modules.get(r);if(!module){module=T.attachMap(await WebAssembly.compile(r.bytes),r.bytes);modules.set(r,module)}
- let runtime=await T.createRuntime(module),total=0,n=0,out=[];
- for(const c of calls){const v=runtime.call(c[0],...c.slice(1));total+=v.steps;n+=v.output.join('').length;if(total>250000||n>65536)fail('Request limit');out.push([value(v.value),v.output,v.steps])}
- i=remember(s,r);return {i,r:out}
+ let runtime=await T.createRuntime(module,{maxSteps:policy.maxSteps}),total=0,n=0,maxUsed=0,out=[];
+ for(const c of calls){const v=runtime.call(c[0],...c.slice(1));total+=v.steps;maxUsed=Math.max(maxUsed,v.steps);n+=v.output.join('').length;if(total>250000||n>65536)fail('Request limit');out.push([value(v.value),v.output,v.steps])}
+ i=remember(s,r);return H.addWarnings({i,r:out},[...(r.warnings??[]),T.runtimeWarning(maxUsed,policy.maxSteps)])
 }
 function error(e){e=T.explainRuntime(e);return {e:e.message,l:e.line??null,c:e.column??null,...e.details}}
 async function main(){
  const rl=readline.createInterface({input:process.stdin,crlfDelay:Infinity});
- for await(const line of rl){if(!line.trim())continue;let q;try{if(line.length>100000)fail('Request too long');q=JSON.parse(line);if(q.method){let result;switch(q.method){
+ for await(const line of rl){if(!line.trim())continue;let q;try{if(line.length>policy.wireUnits)fail('Request too long');q=JSON.parse(line);if(q.method){let result;switch(q.method){
  case'initialize':result={protocolVersion:'2025-06-18',capabilities:{tools:{}},serverInfo:{name:'trash-ai',version:require('./package.json').version}};break;
  case'ping':result={};break;
  case'tools/list':result={tools:[tool]};break;
@@ -165,4 +173,4 @@ async function main(){
  }else console.log(JSON.stringify(await request(q)))}catch(e){console.log(JSON.stringify(q?.method?{jsonrpc:'2.0',id:q.id??null,error:{code:-32603,message:e.message}}:error(e)))}
  }
 }
-if(require.main===module){const n=process.argv.indexOf('--root'),k=process.argv.indexOf('--tokenizer');if(n>=0)setRoot(process.argv[n+1]);if(k>=0)TOK.configure(process.argv[k+1]);main().finally(()=>TOK.close())}module.exports={request,tool,RULES,setRoot,close:TOK.close};
+if(require.main===module){const n=process.argv.indexOf('--root'),k=process.argv.indexOf('--tokenizer');describePolicy();if(n>=0)setRoot(process.argv[n+1]);if(k>=0)TOK.configure(process.argv[k+1]);main().finally(()=>TOK.close())}module.exports={request,tool,RULES,setRoot,close:TOK.close};

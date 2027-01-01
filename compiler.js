@@ -1,6 +1,41 @@
 (function(root){
 'use strict';
-class TrashError extends Error{constructor(token,msg,details){super(msg);this.name='TrashError';this.line=token?.line||1;this.column=token?.column||1;if(details)this.details=details}}
+class TrashError extends Error{constructor(token,msg,details){super(msg);this.name='TrashError';this.line=token?.line||1;this.column=token?.column||1;this.details={code:'COMPILE',...details}}}
+// Host-configurable compilation bounds. Runtime fuel is separate; the
+// self-host and checked native backends retain their fixed ABI limits.
+const DEFAULT_LIMITS=Object.freeze({sourceUnits:40000,lexerTokens:32000,functions:224});
+const HARD_LIMITS=Object.freeze({sourceUnits:80000,lexerTokens:64000,functions:448});
+const LIMIT_FLAGS=Object.freeze({sourceUnits:'max-source-units',lexerTokens:'max-lexer-tokens',functions:'max-functions'});
+const DEFAULT_STEPS=50000,MAX_STEPS=50000;
+function normalizeLimits(overrides){
+ if(overrides===undefined||overrides===DEFAULT_LIMITS)return DEFAULT_LIMITS;
+ if(!overrides||typeof overrides!=='object'||Array.isArray(overrides))throw new TrashError(null,'Неверные лимиты',{code:'LIMIT_CONFIG'});
+ const limits={...DEFAULT_LIMITS};
+ for(const [key,n] of Object.entries(overrides)){
+  if(!Object.hasOwn(HARD_LIMITS,key)||!Number.isSafeInteger(n)||n<1||n>HARD_LIMITS[key])
+   throw new TrashError(null,'Недопустимый лимит '+key,{code:'LIMIT_CONFIG',limit:key,...(Object.hasOwn(HARD_LIMITS,key)?{hardMaximum:HARD_LIMITS[key]}:{})});
+  limits[key]=n
+ }
+ return limits
+}
+function limitDetails(key,used,maximum,warning=false){
+ const code={sourceUnits:'LIMIT_SOURCE',lexerTokens:'LIMIT_TOKENS',functions:'LIMIT_FUNCTIONS'}[key];
+ const hardMaximum=HARD_LIMITS[key],flag='--'+LIMIT_FLAGS[key];
+ return {code:warning?code+'_NEAR':code,limit:key,used,maximum,hardMaximum,
+  hint:maximum<hardMaximum?'Настрой '+flag+'=N (1..'+hardMaximum+') в хосте / options.limits.'+key:'Достигнут жёсткий предел; разбей исходник на модули.'}
+}
+function checkSource(src,overrides){
+ const limits=normalizeLimits(overrides);
+ if(typeof src!=='string')throw new TrashError(null,'Исходник не текст',{code:'SOURCE_TYPE'});
+ if(src.length>limits.sourceUnits)throw new TrashError(null,'Исходник превышает лимит '+limits.sourceUnits+' кодовых единиц UTF-16',limitDetails('sourceUnits',src.length,limits.sourceUnits));
+ return limits
+}
+function nearLimits(usage,limits){
+ return Object.entries(usage).flatMap(([key,used])=>5*used>=4*limits[key]?[limitDetails(key,used,limits[key],true)]:[])
+}
+function runtimeWarning(used,maximum){
+ return 5*used>=4*maximum?{code:'FUEL_NEAR',limit:'maxSteps',used,maximum,hardMaximum:MAX_STEPS,hint:maximum<MAX_STEPS?'Укажи maxSteps в хосте или --max-steps=N (1..'+MAX_STEPS+') в хосте.':'Разбей работу на несколько вызовов.'}:null
+}
 const words=new Map(Object.entries({let:'let','пусть':'let','переменная':'let',print:'print','печать':'print','вывод':'print',repeat:'repeat','повтори':'repeat',if:'if','если':'if',else:'else','иначе':'else',set:'set','установи':'set','变量':'let','令':'let','输出':'print','打印':'print','重复':'repeat','如果':'if','否则':'else','设置':'set',create:'create','создай':'create','创建变量':'createzh',variable:'variable','переменную':'variable',with:'with','со':'with',value:'value','значением':'value','值为':'value',increase:'inc','увеличь':'inc','增加':'inczh',by:'by','на':'by',show:'print',display:'print','выведи':'print','显示':'print',times:'times','раз':'times','次':'times',equals:'==','равно':'==','等于':'==',fn:'fn','функция':'fn','函数':'fn',array:'array','массив':'array','数组':'array',return:'return','верни':'return','返回':'return',while:'while','пока':'while','当':'while'}));
 const ops={'==':0x46,'!=':0x47,'<':0x48,'>':0x4a,'<=':0x4c,'>=':0x4e,'+':0x6a,'-':0x6b,'*':0x6c,'/':0x6d,'%':0x6f};
 const memops=new Map([['wread',3],['wwrite',4],['zero',1],['clear',2],['copy',3],['mask4_f32',6],['prefix_i32',2]]);
@@ -16,9 +51,9 @@ const i32Scalar=new Map([['abs_i32',1],['min_i32',2],['max_i32',2],['clamp_i32',
 const boolLit=new Map([['true',1],['false',0],['True',1],['False',0],['TRUE',1],['FALSE',0],['истина',1],['ложь',0],['Истина',1],['Ложь',0],['真',1],['假',0]]);
 const priority={'||':1,'&&':2,'==':3,'!=':3,'<':4,'>':4,'<=':4,'>=':4,'+':5,'-':5,'*':6,'/':6,'%':6};
 function reservedFn(name){return ['run','memory','__fuel'].includes(name)||intrinsic.has(name)||typedIntrinsic.has(name)||memops.has(name)||i32Scalar.has(name)}
-function lex(src){
- if(typeof src!=='string'||src.length>40000)throw new TrashError(null,'Исходник больше 40 000 символов или не текст');
- let t=[],i=0,line=1,column=1;function add(k,v,l=line,c=column){t.push({k,v,line:l,column:c});if(t.length>32000)throw new TrashError(t.at(-1),'Слишком много токенов')}
+function lex(src,overrides){
+ const limits=checkSource(src,overrides);
+ let t=[],i=0,line=1,column=1;function add(k,v,l=line,c=column){t.push({k,v,line:l,column:c});if(t.length>limits.lexerTokens)throw new TrashError(t.at(-1),'Слишком много токенов: лимит '+limits.lexerTokens,limitDetails('lexerTokens',t.length,limits.lexerTokens))}
  while(i<src.length){let s=src.slice(i),c=src[i],l=line,p=column,m;
   if(c==='\r'){i++;column++;continue}if(c==='\n'){add(';',';',l,p);i++;line++;column=1;continue}if(/\s/.test(c)){i++;column++;continue}
   if(s.startsWith('//')||c==='#'){let n=s.indexOf('\n');if(n===-1)break;i+=n;column+=n;continue}
@@ -78,7 +113,7 @@ function specialize(tokens){
    }
    out.push({...t,v:id});i+=3
   }
-  if(out.length>40000)throw new TrashError(out.at(-1),'Слишком много специализаций')
+  if(out.length>40000)throw new TrashError(out.at(-1),'Слишком много специализаций',{code:'LIMIT_SPECIALIZATIONS',used:out.length,maximum:40000,hardMaximum:40000,hint:'Уменьши число специализаций или разбей модуль.'})
  }
  return [...out,plain.at(-1)]
 }
@@ -264,8 +299,9 @@ function promoteGlobals(tokens){
  return {tokens:out,global};
  function continueDeclaration(t){throw new TrashError(t,'Ожидалась числовая константа')}
 }
-function parse(src,links=[]){
- const raw=lex(src),generic=raw.some((t,i)=>['$','fn'].includes(t.k)&&raw[i+2]?.k==='<');
+function parse(src,links=[],overrides){
+ const limits=normalizeLimits(overrides);
+ const raw=lex(src,limits),generic=raw.some((t,i)=>['$','fn'].includes(t.k)&&raw[i+2]?.k==='<');
  const special=generic?specialize(raw):raw;
  const structured=raw.some(t=>t.k==='.'||t.v==='struct');
  const {tokens,global}=promoteGlobals(structured?expandTypes(special):special);
@@ -371,7 +407,7 @@ function parse(src,links=[]){
   const n=need('id','Нужно имя функции');if(reservedFn(n.v)||functions.has(n.v)||arrays.has(n.v))throw new TrashError(n,'Зарезервированное или повторное имя функции');
   if(aliases.has(n.v))throw new TrashError(n,'Повторное имя функции');
   if(maybe(':')){const a=need('id','Нужен псевдоним');if(a.v===n.v||['run','memory'].includes(a.v)||aliases.has(a.v)||functions.has(a.v)||arrays.has(a.v)||reservedFn(a.v))throw new TrashError(a,'Некорректный псевдоним');aliases.set(a.v,n.v)}
-  if(functions.size>=224)throw new TrashError(n,'Слишком много функций');
+  if(functions.size>=limits.functions)throw new TrashError(n,'Слишком много функций: лимит '+limits.functions,limitDetails('functions',functions.size+1,limits.functions));
   const f={name:n.v,locals:new Map(),localTypes:[],params:[],retType:'i32',loops:0,body:[]};functions.set(n.v,f);scope=f;need('(');
   if(!is(')')){do{const p=need('id');f.params.push(p.v);declare(p,typeAnn())}while(maybe(','))}
   need(')');if(f.params.length>16)throw new TrashError(n,'Не больше 16 аргументов');
@@ -500,7 +536,8 @@ function parse(src,links=[]){
  }
  check(run);for(const f of functions.values())check(f);
  analyzeEffects(functions);
- return {original:extended?src:undefined,run,functions:[...functions.values()],arrays:[...arrays.values()],cells,...(external.size?{links:[...external.values()]}:{})}
+ const warnings=5*src.length>=4*limits.sourceUnits||5*raw.length>=4*limits.lexerTokens||5*functions.size>=4*limits.functions?nearLimits({sourceUnits:src.length,lexerTokens:raw.length,functions:functions.size},limits):[];
+ return {original:extended?src:undefined,run,functions:[...functions.values()],arrays:[...arrays.values()],cells,...(external.size?{links:[...external.values()]}:{}),...(warnings.length?{warnings}:{})}
 }
 const enc=new TextEncoder(),dec=new TextDecoder();
 const u=n=>{let v=[];do{let b=n&127;n>>>=7;v.push(b|(n?128:0))}while(n);return v};
@@ -538,6 +575,7 @@ function locate(err,bytes,limit,modules){
     /unreachable/.test(err.message)?'BOUNDS_OR_TRAP':'RUNTIME';
    Object.assign(err,{line,column,details:{fn,code,frames}})
  }
+ if(limit)err.details={...err.details,code:'FUEL',limit:'maxSteps',maximum:limit,hardMaximum:MAX_STEPS,hint:limit<MAX_STEPS?'Укажи maxSteps в хосте или --max-steps=N (1..'+MAX_STEPS+') в хосте.':'Разбей работу на несколько вызовов.'};
  return err
 }
 function generate(ast,genOptions={}){
@@ -1431,9 +1469,15 @@ function compact(ast,options={arrays:false,functions:false}){
  function b(a){return a.map(s=>{switch(s.k){case'let':return '@'+short[s.idx]+(s.ty==='f64'?':f64':'')+'='+e(s.x)+';';case'set':{const x=s.x,n=short[s.idx];if(x.k==='bin'&&['+','-','*','/','%'].includes(x.op)&&x.a.k==='v'&&x.a.idx===s.idx){if((x.op==='+'||x.op==='-')&&x.b.k==='n'&&x.b.v===1)return n+x.op+x.op+';';return n+x.op+'='+e(x.b)+';'}return n+'='+e(x)+';'}case'astore':return s.op?an(s.name)+'['+e(s.i)+']'+s.op+'='+e(s.x)+';':an(s.name)+'['+e(s.i)+']='+e(s.x)+';';case'out':return '>'+e(s.x)+';';case'ret':return '^'+e(s.x)+';';case'drop':return e(s.x)+';';case'loop':return '~'+e(s.x)+'{'+b(s.b)+'}';case'while':return '&'+e(s.x)+'{'+b(s.b)+'}';case'if':return '?'+e(s.x)+'{'+b(s.b)+'}'+(s.e.length?':{'+b(s.e)+'}':'')}}).join('').replace(/;$/,'')}
  return ast.arrays.map(a=>'@'+an(a.name)+'['+a.size+'];').join('')+ast.functions.map(f=>'$'+f.name+(alias.has(f.name)?':'+alias.get(f.name):'')+'('+f.params.map((_,i)=>short[i]+(f.localTypes[i]==='f64'?':f64':'')).join(',')+')'+(f.retType==='f64'?':f64':'')+'{'+b(f.body)+'}').join('')+b(ast.run.body)
 }
-function compile(s,options={}){let ast=parse(s,options.links),bytes=generate(ast,options);return {ast,bytes,compact:options.skipCompact?undefined:compact(ast)}}
+function compile(s,options={}){let ast=parse(s,options.links,options.limits),bytes=generate(ast,options);return {ast,bytes,compact:options.skipCompact?undefined:compact(ast),...(ast.warnings?{warnings:ast.warnings}:{})}}
 function same(a,b){return a.length===b.length&&a.every((x,i)=>x===b[i])}
-function verifyPack(s,options={}){options={...options,skipCompact:false};let r=compile(s,options),p=compile(r.compact,options);if(!same(r.bytes,p.bytes))throw Error('Сжатие изменило бинарник');return r}
+function verifyPack(s,options={}){
+ options={...options,skipCompact:false};const r=compile(s,options);let p;
+ // Some short source spellings grow when packed. Never evade host bounds
+ // for internally produced code; the already-compiled source is a safe fallback.
+ try{p=compile(r.compact,options)}catch(e){if(!['LIMIT_SOURCE','LIMIT_TOKENS','LIMIT_FUNCTIONS'].includes(e.details?.code))throw e;r.compact=s;return r}
+ if(!same(r.bytes,p.bytes))throw Error('Сжатие изменило бинарник');return r
+}
 async function createRuntime(bytes,options={}){
  let instance,output=[],steps=0,siz=0,max=Math.max(1,Math.min(50000,Math.floor(Number(options.maxSteps)||50000)));
  function push(s){s=String(s);siz+=s.length;if(output.length>=3000||siz>65536)throw Error('Лимит вывода');output.push(s)}
@@ -1458,5 +1502,5 @@ function explainRuntime(err){
  }
  return err
 }
-const API={attachMap,locate,lex,parse,compile,run,createRuntime,verifyPack,compact,TrashError,same,explainRuntime};if(typeof module==='object'&&module.exports)module.exports=API;else root.Trash=API;
+const API={attachMap,locate,lex,parse,compile,run,createRuntime,verifyPack,compact,TrashError,same,explainRuntime,DEFAULT_LIMITS,HARD_LIMITS,LIMIT_FLAGS,DEFAULT_STEPS,MAX_STEPS,normalizeLimits,checkSource,runtimeWarning};if(typeof module==='object'&&module.exports)module.exports=API;else root.Trash=API;
 })(typeof globalThis!=='undefined'?globalThis:this);

@@ -9,6 +9,7 @@ const scripts=[
  'tests/contracts.cjs',
  'tests/language.cjs',
  'tests/diagnostics.cjs',
+ 'tests/limits.cjs',
  'tests/tests.cjs',
  'tests/tests-03.cjs',
  'tests/tests-04-f64.cjs',
@@ -34,6 +35,7 @@ const scripts=[
 if(process.argv.includes('--ai')){
  scripts.push(
   'tests/ai-shell/repair.cjs',
+  'tests/ai-shell/limits.cjs',
   'tests/ai-shell/graph-test.cjs',
   'tests/ai-shell/scoped-patch.cjs',
   'tests/ai-shell/restart-mcp.cjs'
