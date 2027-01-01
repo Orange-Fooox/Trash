@@ -36,9 +36,97 @@ function lex(src){
  }
  add('eof','');return t
 }
+// Explicit numeric specialization keeps runtime ABI and bytecode monomorphic.
+function specialize(tokens){
+ const templates=new Map(),plain=[],instances=new Map();
+ const matchEnd=(start)=>{
+  let n=1;
+  for(let j=start+1;j<tokens.length;j++){
+   if(tokens[j].k==='{')n++;
+   if(tokens[j].k==='}'&&!--n)return j+1
+  }
+  throw new TrashError(tokens[start],'Незакрытый шаблон')
+ };
+ for(let i=0;i<tokens.length;){
+  const t=tokens[i],name=tokens[i+1];
+  if(!['$','fn'].includes(t.k)||name?.k!=='id'||tokens[i+2]?.k!=='<'){plain.push(t);i++;continue}
+  const param=tokens[i+3],kind=tokens[i+5];
+  if(param?.k!=='id'||tokens[i+4]?.k!==':'||!['number','integer'].includes(kind?.v)||
+     tokens[i+6]?.k!=='>'||tokens[i+7]?.k!=='('||templates.has(name.v))
+   throw new TrashError(t,'Ожидалось уникальное имя и <T:number> или <T:integer>');
+  let j=i+7;
+  while(j<tokens.length&&tokens[j].k!=='{')j++;
+  const end=matchEnd(j);
+  templates.set(name.v,{t,name,param:param.v,kind:kind.v,body:tokens.slice(i+7,end)});
+  i=end
+ }
+ if(!templates.size)return plain;
+ const queues=[plain.slice(0,-1)],out=[];
+ for(const list of queues){
+  for(let i=0;i<list.length;i++){
+   const t=list[i],q=t.k==='id'&&templates.get(t.v);
+   if(!q||list[i+1]?.k!=='<'||list[i+3]?.k!=='>'||list[i+4]?.k!=='('){out.push(t);continue}
+   const ty=list[i+2].v;
+   if(ty!=='i32'&&!(q.kind==='number'&&ty==='f64'))throw new TrashError(t,'Нарушено ограничение типа '+q.kind);
+   const id='.'+t.v+'_'+ty;
+   if(!instances.has(id)){
+    instances.set(id,true);
+    const body=q.body.map(x=>x.k==='id'&&x.v===q.param?{...x,v:ty}:x);
+    queues.push([{...t,k:';',v:';'},q.t,{...q.name,v:id},...body])
+   }
+   out.push({...t,v:id});i+=3
+  }
+  if(out.length>40000)throw new TrashError(out.at(-1),'Слишком много специализаций')
+ }
+ return [...out,plain.at(-1)]
+}
+function analyzeEffects(functions){
+ const summary=new Map();
+ for(const f of functions.values()){
+  const row={needs:new Set(),fails:new Set(['fuel']),calls:new Set()};
+  summary.set(f.name,row);
+  function walk(x){
+   if(!x||typeof x!=='object')return;
+   if(Array.isArray(x)){x.forEach(walk);return}
+   if(x.k==='out')row.needs.add('output');
+   if(x.k==='arr'||x.k==='astore'||x.k==='memop'){
+    row.fails.add('bounds');
+    if(x.k==='arr'||x.op||x.k==='memop'&&!['clear','zero'].includes(x.name))row.needs.add('read');
+    if(x.k==='astore'||x.k==='memop'&&['clear','zero','copy','wwrite'].includes(x.name))row.needs.add('write')
+   }
+   if((x.op==='/'||x.op==='%')&&x.ty!=='f64'&&x.element!=='f64')row.fails.add('division');
+   if(x.k==='call'){
+    if(x.name==='trunc_i32')row.fails.add('conversion');
+    if(functions.has(x.name))row.calls.add(x.name);
+    else if(![typedIntrinsic,intrinsic,i32Scalar].some(set=>set.has(x.name))){
+     row.needs.add('external');row.fails.add('external')
+    }
+   }
+   for(const k of ['x','a','b','i','e'])walk(x[k])
+  }
+  walk(f.body)
+ }
+ let changed=true;
+ while(changed){
+  changed=false;
+  for(const r of summary.values())for(const target of r.calls)
+   for(const k of ['needs','fails'])for(const v of summary.get(target)[k]){
+    if(!r[k].has(v)){r[k].add(v);changed=true}
+   }
+ }
+ for(const f of functions.values()){
+  f.effects={};
+  for(const k of ['needs','fails']){
+   const actual=f.effects[k]=[...summary.get(f.name)[k]].sort();
+   if(f.contract?.[k])for(const v of actual)if(!f.contract[k].includes(v))
+    throw new TrashError(f.contract.t,'В '+k+' пропущено '+v,{code:'EFFECT',fn:f.name,missing:v})
+  }
+ }
+}
 // Lower records before the ordinary scope/type pass. Synthetic identifiers
 // use a character the lexer never accepts in user-defined names.
 function expandTypes(input){
+ const derived=new Set();
  const record=new Map(),locals=new Map(),out=[];
  let depth=0,serial=0;
  function need(t,k){if(t?.k!==k)throw new TrashError(t,'Ожидалось '+k);return t}
@@ -50,6 +138,23 @@ function expandTypes(input){
  }
  for(let i=0;i<input.length;){
   const t=input[i++],next=input[i];
+  if(t.k==='@'&&next?.v==='derive'&&input[i+1]?.k==='('){
+   if(input[i+2]?.v!=='eq'||input[i+3]?.k!==')')throw new TrashError(next,'Ожидалось @derive(eq)');
+   i+=4;while(input[i]?.k===';')i++;
+   if(input[i]?.v!=='struct')throw new TrashError(next,'После derive нужна структура');
+   derived.add(input[i+1]?.v);continue
+  }
+  if(t.k==='id'&&t.v==='eq'&&next?.k==='('&&locals.has(input[i+1]?.v)){
+   const a=locals.get(input[i+1].v),b=locals.get(input[i+3]?.v);
+   if(!derived.has(a.type)||b?.type!==a.type||input[i+2]?.k!==','||input[i+4]?.k!==')')
+    throw new TrashError(t,'eq требует две структуры одного типа с @derive(eq)');
+   i+=5;out.push(token(t,'('));
+   for(const [key,id] of a.ids){
+    if(out.at(-1).k!== '(')out.push(token(t,'&&'));
+    out.push(token(t,'id',id),token(t,'=='),token(t,'id',b.ids.get(key)))
+   }
+   out.push(token(t,')'));continue
+  }
   if(t.k==='id'&&t.v==='struct'&&next.k==='id'){
    if(depth||record.has(next.v))throw new TrashError(t,'Повтор или вложенное объявление структуры');
    i++;need(input[i++],'{');
@@ -158,9 +263,11 @@ function promoteGlobals(tokens){
  function continueDeclaration(t){throw new TrashError(t,'Ожидалась числовая константа')}
 }
 function parse(src,links=[]){
- const raw=lex(src),structured=raw.some(t=>t.k==='.'||t.v==='struct');
- const {tokens,global}=promoteGlobals(structured?expandTypes(raw):raw);
- let extended=structured||global.size>0,loopDepth=0;
+ const raw=lex(src),generic=raw.some((t,i)=>['$','fn'].includes(t.k)&&raw[i+2]?.k==='<');
+ const special=generic?specialize(raw):raw;
+ const structured=raw.some(t=>t.k==='.'||t.v==='struct');
+ const {tokens,global}=promoteGlobals(structured?expandTypes(special):special);
+ let extended=generic||structured||global.size>0,loopDepth=0;
  const arrays=new Map(),functions=new Map(),aliases=new Map(),refs=[];let at=0,nest=0,exprDepth=0,cells=0;
  const peek=()=>tokens[at],take=()=>tokens[at++],is=k=>peek().k===k,maybe=k=>is(k)?take():null;
  function need(k,msg='Ожидалось '+k){if(!is(k))throw new TrashError(peek(),msg);return take()}
@@ -266,7 +373,17 @@ function parse(src,links=[]){
   const f={name:n.v,locals:new Map(),localTypes:[],params:[],retType:'i32',loops:0,body:[]};functions.set(n.v,f);scope=f;need('(');
   if(!is(')')){do{const p=need('id');f.params.push(p.v);declare(p,typeAnn())}while(maybe(','))}
   need(')');if(f.params.length>16)throw new TrashError(n,'Не больше 16 аргументов');
-  f.retType=typeAnn();f.body=block();f.span={start:[start.line,start.column],end:[tokens[at-1].line,tokens[at-1].column+1]};scope=run;seps();
+  f.retType=typeAnn();
+  while(is('id')&&['needs','fails'].includes(peek().v)){
+   const tok=take(),key=tok.v;
+   extended=true;f.contract??={t:tok};
+   if(f.contract[key])throw new TrashError(tok,'Повтор '+key);
+   const list=f.contract[key]=[];need('(');
+   const options=key==='needs'?['read','write','output','external']:['fuel','bounds','division','conversion','external'];
+   if(!is(')'))do{const q=need('id');if(!options.includes(q.v)||list.includes(q.v))throw new TrashError(q,'Неизвестный или повторный эффект '+q.v);list.push(q.v)}while(maybe(','));
+   need(')')
+  }
+  f.body=block();f.span={start:[start.line,start.column],end:[tokens[at-1].line,tokens[at-1].column+1]};scope=run;seps();
   function returns(b){let last=b.at(-1);return !!last&&(last.k==='ret'||(last.k==='if'&&returns(last.b)&&returns(last.e)))}
   if(!returns(f.body))throw new TrashError(n,'Функция обязана вернуть значение на каждом завершающем пути');
   return null
@@ -380,6 +497,7 @@ function parse(src,links=[]){
   stmts(f.body);f.hasFloat=hasFloat;
  }
  check(run);for(const f of functions.values())check(f);
+ analyzeEffects(functions);
  return {original:extended?src:undefined,run,functions:[...functions.values()],arrays:[...arrays.values()],cells,...(external.size?{links:[...external.values()]}:{})}
 }
 const enc=new TextEncoder(),dec=new TextDecoder();
