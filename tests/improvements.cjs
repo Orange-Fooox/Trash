@@ -92,6 +92,14 @@ function fail(src){
   T.compile('$r(n){^s(n)}$s(n){^r(n)}$t(x){?r(x){^1}^0}');
   T.compile('$p(n){^p(n)}$q(x){&p(x){x=0}^x}');
  }
+ {
+  // Inlined three-argument functions keep parameters in temp+1..temp+3.
+  const held=T.verifyPack('$lo(a,b,c){^min_i32(a,b)+c}$hi(a,b,c){^max_i32(a,b)+c}$cl(a,b,c){^clamp_i32(a,0,10)+c}');
+  const fn=await T.createRuntime(held.bytes);
+  assert.equal(fn.call('lo',4,9,20).value,24);
+  assert.equal(fn.call('hi',4,9,20).value,29);
+  assert.equal(fn.call('cl',4,0,20).value,24);
+ }
  assert.equal((await T.createRuntime(T.verifyPack('$c(x){^clamp_i32(x,0,10)}').bytes)).call('c',15).value,10);
  assert.match(fail('@a[2];>a').message,/индекс/);
  assert.match(fail('$f(){^1}>f').message,/вызывать/);

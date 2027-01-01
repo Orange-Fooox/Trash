@@ -677,7 +677,8 @@ function generate(ast,genOptions={}){
    }
    branch(0)
   }
-  // Arguments are already on the stack. abs/min/max never trap.
+  // Arguments are already on the stack. abs/min/max/clamp never trap.
+  // smallReturn keeps up to three arguments in temp+1..temp+3, and temp+7 is the fuel counter.
   function i32op(x){
    if(x.name==='abs_i32'){
     set(temp+6);
@@ -685,12 +686,12 @@ function generate(ast,genOptions={}){
     get(temp+6);icon(31);emit(0x75,0x6b);return
    }
    if(x.name==='clamp_i32'){
-    set(temp+3);set(temp+2);set(temp+1);
-    get(temp+1);get(temp+3);get(temp+1);get(temp+3);emit(0x48,0x1b);set(temp+1);
-    get(temp+1);get(temp+2);get(temp+1);get(temp+2);emit(0x4a,0x1b);return
+    set(temp+6);set(temp+4);set(temp);
+    get(temp);get(temp+6);get(temp);get(temp+6);emit(0x48,0x1b);set(temp);
+    get(temp);get(temp+4);get(temp);get(temp+4);emit(0x4a,0x1b);return
    }
-   set(temp+3);set(temp+6);
-   get(temp+6);get(temp+3);get(temp+6);get(temp+3);
+   set(temp+6);set(temp);
+   get(temp);get(temp+6);get(temp);get(temp+6);
    emit(x.name==='min_i32'?0x48:0x4a,0x1b)
   }
   function e(x){switch(x.k){
