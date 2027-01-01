@@ -762,11 +762,12 @@ function generate(ast,genOptions={}){
    const n=[Math.max(r[0],lo),Math.min(r[1],hi)];
    if(n[0]<=n[1])ranges.set(idx,n);else ranges.delete(idx)
   }
-  function assume(x,truth){
+  function assume(x,truth,seen=new Set()){
    if(!x||options.noRangeProof)return;
    if(x.k==='call'){
     const target=ast.functions.find(f=>f.name===x.name);
-    if(!target||target.body.length!==1||target.body[0].k!=='ret')return;
+    if(!target||target.body.length!==1||target.body[0].k!=='ret'||seen.has(target.name))return;
+    seen.add(target.name);
     const bind=node=>{
      if(!node||typeof node!=='object')return node;
      if(node.k==='v'&&node.idx<target.params.length)return x.a[node.idx];
@@ -775,11 +776,11 @@ function generate(ast,genOptions={}){
      for(const [k,v] of Object.entries(node))if(k!=='t'&&v&&typeof v==='object')out[k]=bind(v);
      return out
     };
-    return assume(bind(target.body[0].x),truth)
+    return assume(bind(target.body[0].x),truth,seen)
    }
-   if(x.k==='un'&&x.op==='!')return assume(x.x,!truth);
-   if(x.k==='bin'&&x.op==='&&'){if(truth){assume(x.a,true);assume(x.b,true)}return}
-   if(x.k==='bin'&&x.op==='||'){if(!truth){assume(x.a,false);assume(x.b,false)}return}
+   if(x.k==='un'&&x.op==='!')return assume(x.x,!truth,seen);
+   if(x.k==='bin'&&x.op==='&&'){if(truth){assume(x.a,true,seen);assume(x.b,true,seen)}return}
+   if(x.k==='bin'&&x.op==='||'){if(!truth){assume(x.a,false,seen);assume(x.b,false,seen)}return}
    let left=x.a,right=x.b,op=x.op;
    if(x.k!=='bin'||!['==','!=','<','>','<=','>='].includes(op))return;
    if(left.k==='n'&&right.k==='v'){const t=left;left=right;right=t;op={ '<':'>','>':'<','<=':'>=','>=':'<=','==':'==','!=':'!=' }[op]}
@@ -800,11 +801,12 @@ function generate(ast,genOptions={}){
     emit(0x0b);ranges.clear();return
    }
    provedRead(s.x);
+   // Facts proved only for the true path must not survive into the false path.
+   const before=new Map(ranges);
    assume(s.x,true);
-   const entry=new Map(ranges);
    b(s.b);
    const left=new Map(ranges);
-   ranges.clear();for(const [k,r] of entry)ranges.set(k,r);
+   ranges.clear();for(const [k,r] of before)ranges.set(k,r);
    if(s.e.length){emit(0x05);assume(s.x,false);b(s.e)}
    emit(0x0b);
    for(const [k,r] of ranges){

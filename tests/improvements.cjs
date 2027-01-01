@@ -80,6 +80,18 @@ function fail(src){
   assert.equal(fn.call('h').value,507);
   try{fn.call('k');assert.fail('clamp index')}catch(e){assert.match(String(e.message),/unreachable|границ|памят/i)}
  }
+ {
+  // A false && or !(||) path must not keep the true-path bounds.
+  const paths=T.verifyPack('@a[8];$f(x){a[0]=42;?x>=0&&x<8{^1}:{^a[x]}}$g(x){?x>=0&&x<8{^1}^x%8}$h(x){a[0]=42;?!(x<0||x>=8){^1}:{^a[x]}}');
+  const fn=await T.createRuntime(paths.bytes);
+  assert.equal(fn.call('g',-1).value,-1);
+  for(const name of ['f','h']){
+   try{fn.call(name,-1);assert.fail(name)}catch(e){assert.match(String(e.message),/unreachable/)}
+  }
+  T.compile('$p(n){^p(n)}$q(x){?p(x){^1}^0}');
+  T.compile('$r(n){^s(n)}$s(n){^r(n)}$t(x){?r(x){^1}^0}');
+  T.compile('$p(n){^p(n)}$q(x){&p(x){x=0}^x}');
+ }
  assert.equal((await T.createRuntime(T.verifyPack('$c(x){^clamp_i32(x,0,10)}').bytes)).call('c',15).value,10);
  assert.match(fail('@a[2];>a').message,/индекс/);
  assert.match(fail('$f(){^1}>f').message,/вызывать/);
