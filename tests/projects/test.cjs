@@ -31,13 +31,13 @@ assert.equal(p.runtime().call('a.go',2).value,8.5);
 const rebuild=new Project();sources.set('c',p.get('c.cnt').replace('$cnt','@a[1];$cnt'));
 rebuild.build(spec,sources);
 for(const mod of ['a','b','c'])assert.deepEqual(p.bytes(mod),rebuild.bytes(mod));
-assert.throws(()=>p.edit('b.rate','x:f64','x'),/mismatch/);
-assert.throws(()=>p.edit('a.go','scale(x)','scale(1)'),/mismatch/);
+assert.throws(()=>p.edit('b.rate','x:f64','x'),/Несовпадение типов/);
+assert.throws(()=>p.edit('a.go','scale(x)','scale(1)'),/Несовпадение типов/);
 assert.throws(()=>p.edit('b.rate','rate','other'),/Unknown import/);
 const cycle=structuredClone(spec);cycle.modules.c.use={back:'a.go'};
 assert.throws(()=>p.build(cycle,sources),/cycle/);
 for(const bad of ['rate','dot_i32','return','x + y','run','memory','__fuel','shl']){
- assert.throws(()=>T.compile('$rate(){^1}',{project:true,links:[{name:bad,params:[],result:'i32'}]}),/import/)
+ assert.throws(()=>T.compile('$rate(){^1}',{project:true,links:[{name:bad,params:[],result:'i32'}]}),/импорт/)
 }
 const many=Array.from({length:130},(_,i)=>({name:'a'+i,params:['i32'],result:'i32'}));
 assert(WebAssembly.validate(T.verifyPack('$f(n){^a129(n)}',{project:true,links:many}).bytes));

@@ -3,9 +3,13 @@
 Запуск из корня репозитория (Node.js 22+):
 
 ```sh
+node tests/run.cjs
+node tests/run.cjs --ai
 node tests/tests.cjs
 node tests/tests-03.cjs
 node tests/tests-04-f64.cjs
+node tests/improvements.cjs
+node examples/core/run.cjs
 # Дополнительно: независимый Rust-оракул (нужен rustc)
 node tests/tests-04-f64.cjs --rust
 node tests/chess-test.cjs

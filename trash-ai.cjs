@@ -3,7 +3,7 @@
 const T=require('./compiler');
 const readline=require('node:readline'),G=require('./graph.cjs'),fs=require('node:fs'),path=require('node:path'),crypto=require('node:crypto'),TOK=require('./tokenizer-client.cjs');
 // Session-local, bounded immutable compiled programs; numeric content fingerprints are stable on reload.
-const RULES='i32 default. @x=1;@a[8];a[i]=x;x=expr;x++;x+=e;>expr;>"text";$f(x){^expr} f(2);~n{…} &e{…} ?e{…}:{…}. ;/newline. :f64 types, e.g. $f(x:f64):f64{^x/2.0}. f64(x),trunc_i32,floor_f64,abs_f64,round_f32. + - * / % == != < > <= >= && || !. band/bor/bxor/shl/shr/ushr. Global i32 arrays. sum_i32(a,start,n), dot_i32(a,b,i,n) or (a,b,i,j,n). dot_i16 same, signed halfword offsets, low half first. Checked, n steps. 50k steps/call.';
+const RULES='i32 default. @x=1;@a[8];a[i]=x;x=expr;x++;x+=e;>expr;>"text";$f(x){^expr} f(2);~n{…} &e{…} ?e{…}:{…}. ;/newline. Comments // # /* */. i32 min -2147483648. :f64 types, e.g. $f(x:f64):f64{^x/2.0}. Literals 1.0, 1., .5, 1e3. f64(x),trunc_i32,floor_f64,abs_f64,round_f32,abs_i32,min_i32,max_i32,clamp_i32. true/false=1/0. Hex 0x10. else if. a[i]+=e. + - * / % == != < > <= >= && || !. band/bor/bxor/shl/shr/ushr. Global i32 arrays. sum_i32(a,start,n), dot_i32(a,b,i,n) or (a,b,i,j,n). dot_i16 same, signed halfword offsets, low half first. Checked, n steps. 50k steps/call.';
 let root=null,lastCount=null;function setRoot(p){root=fs.realpathSync(p);if(!fs.statSync(root).isDirectory())throw Error('Root must be directory')}
 function readSource(p){if(!root)fail('Project root not configured');if(typeof p!=='string'||path.isAbsolute(p)||!p.endsWith('.trash'))fail('Relative .trash file required');const within=f=>{const rel=path.relative(root,f);if(!rel||rel==='..'||rel.startsWith('..'+path.sep)||path.isAbsolute(rel))fail('Outside project root');return f};
  const f=within(fs.realpathSync(within(path.resolve(root,p))));
@@ -152,7 +152,7 @@ async function request(q){
  for(const c of calls){const v=runtime.call(c[0],...c.slice(1));total+=v.steps;n+=v.output.join('').length;if(total>250000||n>65536)fail('Request limit');out.push([value(v.value),v.output,v.steps])}
  i=remember(s,r);return {i,r:out}
 }
-function error(e){return {e:e.message,l:e.line??null,c:e.column??null,...e.details}}
+function error(e){e=T.explainRuntime(e);return {e:e.message,l:e.line??null,c:e.column??null,...e.details}}
 async function main(){
  const rl=readline.createInterface({input:process.stdin,crlfDelay:Infinity});
  for await(const line of rl){if(!line.trim())continue;let q;try{if(line.length>100000)fail('Request too long');q=JSON.parse(line);if(q.method){let result;switch(q.method){

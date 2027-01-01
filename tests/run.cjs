@@ -1,0 +1,43 @@
+'use strict';
+const path=require('node:path');
+const {spawnSync}=require('node:child_process');
+const root=path.resolve(__dirname,'..');
+const scripts=[
+ 'tests/tests.cjs',
+ 'tests/tests-03.cjs',
+ 'tests/tests-04-f64.cjs',
+ 'tests/chess-test.cjs',
+ 'tests/benchmarks/perf/tests-perf.cjs',
+ 'tests/improvements.cjs',
+ 'tests/ai-shell/syntax.cjs',
+ 'tests/ai-shell/numeric.cjs',
+ 'tests/ai-shell/bulk.cjs',
+ 'tests/ai-shell/fill.cjs',
+ 'tests/ai-shell/branch-proof.cjs',
+ 'tests/ai-shell/array-proof-random.cjs',
+ 'tests/projects/test.cjs',
+ 'tests/projects/disk.cjs',
+ 'tests/projects/verified.cjs',
+ 'examples/verified/demo.cjs',
+ 'examples/core/run.cjs'
+];
+if(process.argv.includes('--ai')){
+ scripts.push(
+  'tests/ai-shell/repair.cjs',
+  'tests/ai-shell/graph-test.cjs',
+  'tests/ai-shell/scoped-patch.cjs',
+  'tests/ai-shell/restart-mcp.cjs'
+ );
+}
+let passed=0;
+for(const script of scripts){
+ console.log('>>> '+script);
+ const child=spawnSync(process.execPath,[script],{cwd:root,stdio:'inherit',timeout:180000});
+ if(child.status!==0){
+  if(child.error)console.error(child.error);
+  console.error('FAILED '+script);
+  process.exit(1);
+ }
+ passed++;
+}
+console.log('Passed '+passed+'/'+scripts.length+' scripts on '+process.platform+' '+process.arch+' '+process.version);
