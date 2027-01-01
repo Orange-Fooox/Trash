@@ -1,0 +1,2 @@
+$twice(input){^inpt*2}
+>twice(21)

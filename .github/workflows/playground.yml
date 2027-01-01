@@ -1,0 +1,60 @@
+name: Trash Studio candidate
+on:
+  workflow_dispatch:
+    inputs:
+      deploy:
+        description: 'Deploy to enabled GitHub Pages (main only); otherwise build artifact'
+        type: boolean
+        required: true
+        default: false
+permissions:
+  contents: read
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - run: python pack.py
+      - run: git diff --exit-code -- Trash-Studio.html
+      - run: npm install --no-save --package-lock=false playwright@1.62.1
+      - run: npx playwright install --with-deps chromium
+      - run: node tests/playground-release.cjs
+      - run: node tests/studio-browser-test.cjs
+      - run: |
+          mkdir -p dist
+          node studio/build-pages.cjs dist/playground
+          node release/build-core.cjs dist/trash-core
+          tar -C dist -czf dist/trash-core-node24.tar.gz trash-core
+          (cd dist && sha256sum trash-core-node24.tar.gz > trash-core-node24.sha256)
+      - uses: actions/upload-artifact@v4
+        with:
+          name: trash-core-node24
+          path: |
+            dist/trash-core-node24.tar.gz
+            dist/trash-core-node24.sha256
+      - uses: actions/upload-pages-artifact@v3
+        with:
+          path: dist/playground
+  deploy:
+    if: github.ref == 'refs/heads/main' && inputs.deploy
+    needs: build
+    runs-on: ubuntu-latest
+    permissions:
+      pages: write
+      id-token: write
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    concurrency:
+      group: trash-pages
+      cancel-in-progress: false
+    steps:
+      - name: Deploy explicitly approved candidate
+        id: deployment
+        uses: actions/deploy-pages@v4
