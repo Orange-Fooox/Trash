@@ -54,6 +54,9 @@ function fail(src){
  assert.equal((await T.run(T.verifyPack('>true;>false;>истина;>ложь').bytes)).output.join(','),'1,0,1,0');
  assert.equal((await T.run(T.verifyPack('>0x10;>-0x80000000').bytes)).output.join(','),'16,-2147483648');
  fail('>0x80000000');
+ assert.deepEqual((await T.run(T.verifyPack('@x=-9;>x/8;>x%8').bytes)).output,['-1','-1']);
+ assert.deepEqual((await T.run(T.verifyPack('@x=-1;?x>=0{>1}:{>x%8}').bytes)).output,['-1']);
+ assert.deepEqual((await T.run(T.verifyPack('@x=63;?x<0||x>=64{>0}:{>x/8;>x%8}').bytes)).output,['7','7']);
  {
   const chain=T.verifyPack('$sign(x){if x<0 {return -1} else if x>0 {return 1} else {return 0}}');
   const fn=await T.createRuntime(chain.bytes);

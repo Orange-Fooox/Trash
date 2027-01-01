@@ -694,7 +694,9 @@ function generate(ast,genOptions={}){
     memop(x.a,true);emit(ops[x.op])
    }else if(x.op==='&&'){e(x.a);emit(0x04,0x7f);e(x.b);emit(0x45,0x45,0x05);icon(0);emit(0x0b)}
     else if(x.op==='||'){e(x.a);emit(0x04,0x7f);icon(1);emit(0x05);e(x.b);emit(0x45,0x45,0x0b)}
-    else{e(x.a);e(x.b);emit(ops[x.op])}break;
+    else if((x.op==='/'||x.op==='%')&&x.b.k==='n'&&pow2(x.b.v)&&range(x.a)?.[0]>=0){
+     e(x.a);if(x.op==='/'){icon(31-Math.clz32(x.b.v));emit(0x75)}else{icon(x.b.v-1);emit(0x71)}
+    }else{e(x.a);e(x.b);emit(ops[x.op])}break;
    default:throw Error('internal expression')
   }}
   // Scalar while with no observable partial effects. Charge one condition
@@ -747,6 +749,42 @@ function generate(ast,genOptions={}){
    const r=ranges.get(i.idx),lo=Math.max(-d,r?.[0]??-2147483648),hi=Math.min(x.size-1-d,r?.[1]??2147483647);
    if(lo<=hi)ranges.set(i.idx,[lo,hi])
   }
+  function narrow(idx,lo,hi){
+   const r=ranges.get(idx)||[-2147483648,2147483647];
+   const n=[Math.max(r[0],lo),Math.min(r[1],hi)];
+   if(n[0]<=n[1])ranges.set(idx,n);else ranges.delete(idx)
+  }
+  function assume(x,truth){
+   if(!x||options.noRangeProof)return;
+   if(x.k==='call'){
+    const target=ast.functions.find(f=>f.name===x.name);
+    if(!target||target.body.length!==1||target.body[0].k!=='ret')return;
+    const bind=node=>{
+     if(!node||typeof node!=='object')return node;
+     if(node.k==='v'&&node.idx<target.params.length)return x.a[node.idx];
+     if(Array.isArray(node))return node.map(bind);
+     const out={...node};
+     for(const [k,v] of Object.entries(node))if(k!=='t'&&v&&typeof v==='object')out[k]=bind(v);
+     return out
+    };
+    return assume(bind(target.body[0].x),truth)
+   }
+   if(x.k==='un'&&x.op==='!')return assume(x.x,!truth);
+   if(x.k==='bin'&&x.op==='&&'){if(truth){assume(x.a,true);assume(x.b,true)}return}
+   if(x.k==='bin'&&x.op==='||'){if(!truth){assume(x.a,false);assume(x.b,false)}return}
+   let left=x.a,right=x.b,op=x.op;
+   if(x.k!=='bin'||!['==','!=','<','>','<=','>='].includes(op))return;
+   if(left.k==='n'&&right.k==='v'){const t=left;left=right;right=t;op={ '<':'>','>':'<','<=':'>=','>=':'<=','==':'==','!=':'!=' }[op]}
+   if(left.k!=='v'||right.k!=='n')return;
+   if(!truth)op={'==':'!=','!=':'==','<':'>=','>':'<=','<=':'>','>=':'<'}[op];
+   const c=right.v|0,idx=left.idx;
+   if(op==='==')narrow(idx,c,c);
+   else if(op==='>=')narrow(idx,c,2147483647);
+   else if(op==='>'&&c<2147483647)narrow(idx,c+1,2147483647);
+   else if(op==='<=')narrow(idx,-2147483648,c);
+   else if(op==='<'&&c>-2147483648)narrow(idx,-2147483648,c-1)
+  }
+  function pow2(n){return n>1&&(n&(n-1))===0}
   function branch(s){
    e(s.x);emit(0x04,0x40);
    if(options.noBranchProof||options.noLoopRange||options.noRangeProof||options.noArrayOpt){
@@ -754,11 +792,12 @@ function generate(ast,genOptions={}){
     emit(0x0b);ranges.clear();return
    }
    provedRead(s.x);
+   assume(s.x,true);
    const entry=new Map(ranges);
    b(s.b);
    const left=new Map(ranges);
    ranges.clear();for(const [k,r] of entry)ranges.set(k,r);
-   if(s.e.length){emit(0x05);b(s.e)}
+   if(s.e.length){emit(0x05);assume(s.x,false);b(s.e)}
    emit(0x0b);
    for(const [k,r] of ranges){
     const l=left.get(k);
@@ -766,6 +805,7 @@ function generate(ast,genOptions={}){
     else ranges.set(k,[Math.min(l[0],r[0]),Math.max(l[1],r[1])])
    }
   }
+  function alwaysReturns(list){const last=list.at(-1);return !!last&&(last.k==='ret'||(last.k==='if'&&alwaysReturns(last.b)&&alwaysReturns(last.e)))}
   function b(list){for(let j=0;j<list.length;j++){
   const s=list[j];
   if(!options.noPureGroup&&['let','set','ret'].includes(s.k)){
@@ -779,7 +819,7 @@ function generate(ast,genOptions={}){
   case'drop':e(s.x);emit(0x1a);break;
   case'ret':e(s.x);finish();break;
   case'out':if(s.x.k==='str'){let bytes=[...enc.encode(s.x.v)];if(offset+bytes.length>(ast.cells<=10000?65536:ast.cells*4+65536))throw new TrashError(null,'Строки не помещаются в память');icon(offset);icon(bytes.length);call(1);data.push([0,0x41,...signed(offset),0x0b,...u(bytes.length),...bytes]);offset+=bytes.length}else{e(s.x);call(0)}break;
-  case'if':branch(s);break;
+  case'if':branch(s);if(!s.e.length&&alwaysReturns(s.b))assume(s.x,false);break;
   case'loop':{let n=f.locals.size+s.id;
    // Fixed-trip straight-line loop: retain only invariants and exact single-step
    // induction intervals which cannot wrap i32, including the last update.
@@ -865,7 +905,7 @@ function generate(ast,genOptions={}){
    emit(0x02,0x40,0x03,0x40);get(n);icon(0);emit(0x4c,0x0d,1);
    tick();b(s.b);
    get(n);icon(1);emit(0x6b);set(n);emit(0x0c,0,0x0b,0x0b);ranges.clear();break}
-  case'while':ranges.clear();if(localWhile(s))break;emit(0x02,0x40,0x03,0x40);tick();e(s.x);emit(0x45,0x0d,1);b(s.b);emit(0x0c,0,0x0b,0x0b);ranges.clear();break;
+  case'while':ranges.clear();if(localWhile(s))break;emit(0x02,0x40,0x03,0x40);tick();e(s.x);emit(0x45,0x0d,1);assume(s.x,true);b(s.b);emit(0x0c,0,0x0b,0x0b);ranges.clear();break;
   default:throw Error('internal statement')
   }}}
   // A statically bounded leaf can use a local counter when the whole call's
