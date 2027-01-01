@@ -123,7 +123,8 @@ function elf(text,name) {
 function compileObject(source,fn,format,symbol=fn) {
   if (!['elf','coff'].includes(format)) throw Error('Expected elf or coff');
   if (!/^[A-Za-z_][A-Za-z_0-9]*$/.test(symbol)) throw Error('Supply an ASCII C symbol');
-  const f = parse(source).functions.find(f=>f.name===fn);
+  const ast=parse(source);if(ast.hasBig)unsupported("BigInt host ABI");
+  const f=ast.functions.find(f=>f.name===fn);
   if (!f) throw Error('Unknown function: '+fn);
   const text = machine(f,format==='coff');
   return format==='coff'?coff(text,symbol):elf(text,symbol);

@@ -45,6 +45,13 @@ const simdAvailable=WebAssembly.validate(Uint8Array.of(0,97,115,109,1,0,0,0,1,5,
 const intrinsic=new Map(Object.entries({band:0x71,bor:0x72,bxor:0x73,shl:0x74,shr:0x75,ushr:0x76}));
 const floatOps={'+':0xa0,'-':0xa1,'*':0xa2,'/':0xa3,'==':0x61,'!=':0x62,'<':0x63,'>':0x64,'<=':0x65,'>=':0x66};
 const isFloat=t=>t==='f64'||t==='f32';
+// BigInt v1 is an explicitly typed transient value, represented only by
+// an opaque i32 handle in WASM. It never uses Number as numeric storage.
+const BIG_BITS=4096,BIG_DIGITS=1234,BIG_VALUES=8192,BIG_OPS=32768;
+const bigOps={'+':1,'-':2,'*':3,'/':4,'%':5,'==':6,'!=':7,'<':8,'>':9,'<=':10,'>=':11};
+function bigError(message,code='BIGINT_LIMIT'){return new TrashError(null,message,{code})}
+function validBig(v){const bound=1n<<BigInt(BIG_BITS);if(v<=-bound||v>=bound)throw bigError('BigInt: превышен предел '+BIG_BITS+' бит');return v}
+
 const f32Ops={'+':0x92,'-':0x93,'*':0x94,'/':0x95,'==':0x5b,'!=':0x5c,'<':0x5d,'>':0x5e,'<=':0x5f,'>=':0x60};
 const typedIntrinsic=new Map([['len_str',['str','i32',[0x28,2,0]]],['f64',['i32','f64',[0xb7]]],['trunc_i32',['f64','i32',[0xaa]]],['floor_f64',['f64','f64',[0x9c]]],['abs_f64',['f64','f64',[0x99]]],['round_f32',['f64','f64',[0xb6,0xbb]]],['i32_to_f32',['i32','f32',[0xb2]]],['to_f32',['f64','f32',[0xb6]]],['to_f64',['f32','f64',[0xbb]]],['trunc_i32_f32',['f32','i32',[0xa8]]],['sqrt_f32',['f32','f32',[0x91]]],['abs_f32',['f32','f32',[0x8b]]],['floor_f32',['f32','f32',[0x8e]]],['sqrt_f64',['f64','f64',[0x9f]]],['ctz_i32',['i32','i32',[0x68]]],['select_i32',[['i32','i32','i32'],'i32',[0x1b]]],['select_f32',[['f32','f32','i32'],'f32',[0x1b]]],['clamp_f32',[['f32','f32','f32'],'f32',[]]],['norm3_f32',[['f32','f32','f32','f32'],'f32',[]]]]);
 const i32Scalar=new Map([['abs_i32',1],['min_i32',2],['max_i32',2],['clamp_i32',3]]);
@@ -63,6 +70,7 @@ function lex(src,overrides){
    i+=j+2;column+=2;continue
   }
   if(c==='"'){m=s.match(/^"(?:[^"\\\r\n]|\\.)*"/u);if(!m)throw new TrashError({line:l,column:p},'Незакрытая строка');let v;try{v=JSON.parse(m[0])}catch{throw new TrashError({line:l,column:p},'Неверная последовательность в строке')}add('str',v,l,p);i+=m[0].length;column+=m[0].length;continue}
+  if(m=s.match(/^\d+n(?![\p{L}\p{N}_])/u)){const raw=m[0].slice(0,-1);if(raw.length>BIG_DIGITS||BigInt(raw)>=(1n<<BigInt(BIG_BITS)))throw new TrashError({line:l,column:p},'Литерал BigInt вне допустимого диапазона',{code:'BIGINT_LIMIT',maximumBits:BIG_BITS});add('big',raw,l,p);i+=m[0].length;column+=m[0].length;continue}
   if(m=s.match(/^(?:\d+\.\d*|\.\d+)(?:[eE][+-]?\d+)?|^\d+[eE][+-]?\d+|^\d+(?=f(?:32|64)(?![\p{L}\p{N}_]))/u)){
    const suffix=s.slice(m[0].length).match(/^f(?:32|64)(?![\p{L}\p{N}_])/u)?.[0],single=suffix==='f32',v=Number(m[0]);
    if(!Number.isFinite(v))throw new TrashError({line:l,column:p},'Литерал f64 должен быть конечным числом');
@@ -311,7 +319,7 @@ function parse(src,links=[],overrides){
  const special=generic?specialize(raw):raw;
  const structured=raw.some(t=>t.k==='.'||t.v==='struct');
  const {tokens,global}=promoteGlobals(structured?expandTypes(special):special);
- let extended=generic||structured||global.size>0,loopDepth=0;
+ let extended=generic||structured||global.size>0,loopDepth=0,bigUsed=false;
  const arrays=new Map(),functions=new Map(),aliases=new Map(),refs=[];let at=0,nest=0,exprDepth=0,cells=0;
  const peek=()=>tokens[at],take=()=>tokens[at++],is=k=>peek().k===k,maybe=k=>is(k)?take():null;
  function need(k,msg='Ожидалось '+k){if(!is(k))throw new TrashError(peek(),msg);return take()}
@@ -347,7 +355,7 @@ function parse(src,links=[],overrides){
   if(/^(for|foreach)$/i.test(t.v))throw new TrashError(t,'В Trash нет цикла for; используй ~n{...} или &условие{...}',{code:'NAME',fn:scope.name,hint:'~n{...}'});
   unknown(t,'Неизвестная переменная: ',scope.locals.keys());
  }
- function typeAnn(){if(!maybe(':'))return 'i32';const t=need('id','Ожидался тип i32 или f64');if(t.v==='str'||t.v==='f32')extended=true;if(!['str','i32','f64','f32'].includes(t.v))throw new TrashError(t,'Неизвестный тип: '+t.v+'. Допустимы i32, f32 и f64');return t.v}
+ function typeAnn(){if(!maybe(':'))return 'i32';const t=need('id','Ожидался тип i32 или f64');if(t.v==='big'){extended=true;bigUsed=true}if(t.v==='str'||t.v==='f32')extended=true;if(!['str','i32','f64','f32','big'].includes(t.v))throw new TrashError(t,'Неизвестный тип: '+t.v+'. Допустимы i32, f32, f64 и big');return t.v}
  function declare(t,ty='i32'){if(scope.locals.has(t.v))throw new TrashError(t,'Повторное объявление: '+t.v);if(scope.locals.size>=512)throw new TrashError(t,'Слишком много переменных');const i=scope.locals.size;scope.locals.set(t.v,i);scope.localTypes.push(ty);return i}
  function arr(t){const a=arrays.get(t.v);if(!a){if(scope.locals.has(t.v))throw new TrashError(t,'Переменная не массив: '+t.v,{code:'NAME',fn:scope.name});unknown(t,'Неизвестный массив: ',arrays.keys())}return a}
  function args(){let a=[];need('(');if(!is(')')){a.push(expr());while(maybe(','))a.push(expr())}need(')');return a}
@@ -374,7 +382,7 @@ function parse(src,links=[],overrides){
  function expr(min=1){
   if(++exprDepth>64)throw new TrashError(peek(),'Слишком глубокое выражение');
   const t=take();let x;
-  if(t.k==='str'){extended=true;x={k:'str',v:t.v}}else if(t.k==='num'){if(t.v>2147483647)throw new TrashError(t,'Число вне диапазона i32');x={k:'n',v:t.v}}else if(t.k==='float'||t.k==='float32'){if(t.k==='float32')extended=true;x={k:'float',v:Number(t.v),raw:t.v+(t.k==='float32'?'f32':''),single:t.k==='float32'}}
+  if(t.k==='big'){extended=true;bigUsed=true;x={k:'big',v:t.v}}else if(t.k==='str'){extended=true;x={k:'str',v:t.v}}else if(t.k==='num'){if(t.v>2147483647)throw new TrashError(t,'Число вне диапазона i32');x={k:'n',v:t.v}}else if(t.k==='float'||t.k==='float32'){if(t.k==='float32')extended=true;x={k:'float',v:Number(t.v),raw:t.v+(t.k==='float32'?'f32':''),single:t.k==='float32'}}
   else if(t.k==='id'){
    if(isMemoryCall(t.v))x=memoryCall(t);
    else if(is('(')){const a=args();x={k:'call',name:t.v,a,t};refs.push({call:x,fn:scope.name})}
@@ -397,7 +405,7 @@ function parse(src,links=[],overrides){
    if(arrays.has(n.v)||run.locals.has(n.v)||functions.has(n.v)||aliases.has(n.v))throw new TrashError(n,'Повторное имя: '+n.v);
    const size=need('num','Нужен фиксированный размер массива').v;need(']');
    const ty=typeAnn(),width=ty==='f64'?2:1;
-   if(ty==='str')throw new TrashError(n,'Массивы строк не поддерживаются');
+   if(ty==='str')throw new TrashError(n,'Массивы строк не поддерживаются');if(ty==='big')throw new TrashError(n,'BigInt v1: массивы пока не поддерживаются',{code:'BIGINT_ABI'});
    if(width===2||ty==='f32')extended=true;
    if(size<1||cells+size*width>5000000)throw new TrashError(n,'Массивы: суммарно от 1 до 5000000 элементов');
    arrays.set(n.v,{name:n.v,base:cells*4,size,ty,initial:global.get(n.v)?.value});cells+=size*width;terminator();return null
@@ -417,7 +425,7 @@ function parse(src,links=[],overrides){
   const f={name:n.v,locals:new Map(),localTypes:[],params:[],retType:'i32',loops:0,body:[]};functions.set(n.v,f);scope=f;need('(');
   if(!is(')')){do{const p=need('id');f.params.push(p.v);declare(p,typeAnn())}while(maybe(','))}
   need(')');if(f.params.length>16)throw new TrashError(n,'Не больше 16 аргументов');
-  f.retType=typeAnn();
+  f.retType=typeAnn();if(f.retType==='big'||f.localTypes.includes('big'))throw new TrashError(n,'BigInt v1: только локальные скаляры, не параметры или результат экспорта',{code:'BIGINT_ABI'});
   while(is('id')&&['needs','fails'].includes(peek().v)){
    const tok=take(),key=tok.v;
    extended=true;f.contract??={t:tok};
@@ -499,6 +507,7 @@ function parse(src,links=[],overrides){
    let t='i32';
    switch(x.k){
     case 'n':break;
+    case 'big':t='big';break;
     case 'float':t=x.single?'f32':'f64';break;
     case 'str':t='str';break;
     case 'v':t=f.localTypes[x.idx];break;
@@ -516,6 +525,7 @@ function parse(src,links=[],overrides){
     case 'bin':{
      const a=ex(x.a);expect(x.b,a);
      if(a==='str'&&!['==','!='].includes(x.op))throw new TrashError(x.t,'Строки поддерживают == и !=');
+     if(a==='big'&&!Object.hasOwn(bigOps,x.op))throw new TrashError(x.t,'Оператор '+x.op+' не поддерживается для BigInt',{code:'OP',fn:f.name,got:a});
      if(isFloat(a)&&!Object.hasOwn(floatOps,x.op))
       throw new TrashError(x.t,'Оператор '+x.op+' не поддерживается для f64',{code:'OP',fn:f.name,want:'i32',got:a});
      t=['==','!=','<','>','<=','>=','&&','||'].includes(x.op)?'i32':a;
@@ -543,7 +553,7 @@ function parse(src,links=[],overrides){
  check(run);for(const f of functions.values())check(f);
  analyzeEffects(functions);
  const warnings=5*src.length>=4*limits.sourceUnits||5*raw.length>=4*limits.lexerTokens||5*functions.size>=4*limits.functions?nearLimits({sourceUnits:src.length,lexerTokens:raw.length,functions:functions.size},limits):[];
- return {original:extended?src:undefined,run,functions:[...functions.values()],arrays:[...arrays.values()],cells,...(external.size?{links:[...external.values()]}:{}),...(warnings.length?{warnings}:{})}
+ return {original:extended?src:undefined,...(bigUsed?{hasBig:true}:{}),run,functions:[...functions.values()],arrays:[...arrays.values()],cells,...(external.size?{links:[...external.values()]}:{}),...(warnings.length?{warnings}:{})}
 }
 const enc=new TextEncoder(),dec=new TextDecoder();
 const u=n=>{let v=[];do{let b=n&127;n>>>=7;v.push(b|(n?128:0))}while(n);return v};
@@ -577,7 +587,7 @@ function locate(err,bytes,limit,modules){
  if(limit)err.message=modules?'Step limit: '+limit:'Лимит шагов: '+limit;
  if(frames.length){
    const {fn,line,column}=frames[0];
-   const code=limit?'FUEL':/by zero/.test(err.message)?'DIV_ZERO':
+   const code=limit?'FUEL':err.details?.code?.startsWith('BIGINT_')?err.details.code:/by zero/.test(err.message)?'DIV_ZERO':
     /unreachable/.test(err.message)?'BOUNDS_OR_TRAP':'RUNTIME';
    Object.assign(err,{line,column,details:{fn,code,frames}})
  }
@@ -585,12 +595,13 @@ function locate(err,bytes,limit,modules){
  return err
 }
 function generate(ast,genOptions={}){
+ if(ast.hasBig&&genOptions.project)throw new TrashError(null,'BigInt v1: проектное связывание пока не поддерживается',{code:'BIGINT_ABI'});
  const options=genOptions,wt=t=>t==='f64'?0x7c:t==='f32'?0x7d:0x7f;
  const imported=!!options.memoryGroup, pagesForData=Math.max(1,Math.ceil(ast.cells*4/65536));
  if(imported&&!options.project)throw Error('Memory groups require a linked project');
  const printsFloat=body=>body.some(q=>q.k==='out'&&isFloat(q.x.ty)||q.b&&printsFloat(q.b)||q.e&&printsFloat(q.e));
  const floatOut=printsFloat(ast.run.body)||ast.functions.some(f=>printsFloat(f.body));
- const deps=ast.links??[],trace=2+deps.length,floatOutIndex=trace+(options.profile?1:0),start=floatOutIndex+(floatOut?1:0);
+ const deps=ast.links??[],trace=2+deps.length,floatOutIndex=trace+(options.profile?1:0),bigImport=floatOutIndex+(floatOut?1:0),start=bigImport+(ast.hasBig?3:0);
  if(options.profile&&!options.project)throw Error('Profiling requires a project');
  if((deps.length&&!options.project)||(options.project&&options.autoFuel))throw Error('Project imports require shared fuel');
  const data=[],fnIdx=new Map(ast.functions.map((f,i)=>[f.name,start+1+i]));
@@ -613,6 +624,7 @@ function generate(ast,genOptions={}){
  const signature=f=>{let n=f.params.length,p=f.localTypes.slice(0,n).map(wt),r=wt(f.retType),k=p.join(',')+'>'+r;if(!arity.has(k)){arity.set(k,types.length);types.push([0x60,...u(n),...p,1,r])}return arity.get(k)};
  const fnTypes=ast.functions.map(signature);
  const floatOutType=floatOut?types.push([0x60,1,0x7c,0])-1:0;
+ const bigTypes=ast.hasBig?[types.push([0x60,1,0x7f,1,0x7f])-1,types.push([0x60,3,0x7f,0x7f,0x7f,1,0x7f])-1,0]:[];
  const direct=f=>options.autoFuel&&!options.noDirect&&!f.called;
  const small=new Map();
  // Total functions made up solely of short conditional returns. Reads
@@ -1103,12 +1115,12 @@ function generate(ast,genOptions={}){
    }
   }
   function e(x){switch(x.k){
-   case'memop':{if(x.name==='mask4_f32'){mask4(x);break}const cached=localMeter;if(cached){flush();localMeter=false}memop(x);if(cached){localMeter=true;emit(0x23,0);set(meter)}break;}case'n':icon(x.v);break;case'float':{let a=new Uint8Array(x.single?4:8);if(x.single)new DataView(a.buffer).setFloat32(0,x.v,true);else new DataView(a.buffer).setFloat64(0,x.v,true);emit(x.single?0x43:0x44,...a);break}case'v':get(x.idx);break;
+   case'memop':{if(x.name==='mask4_f32'){mask4(x);break}const cached=localMeter;if(cached){flush();localMeter=false}memop(x);if(cached){localMeter=true;emit(0x23,0);set(meter)}break;}case'n':icon(x.v);break;case'big':icon(intern(x.v));call(bigImport);break;case'float':{let a=new Uint8Array(x.single?4:8);if(x.single)new DataView(a.buffer).setFloat32(0,x.v,true);else new DataView(a.buffer).setFloat64(0,x.v,true);emit(x.single?0x43:0x44,...a);break}case'v':get(x.idx);break;
    case'str':icon(intern(x.v));break;
    case'arr':{const off=addr(x);if(x.element==='f64')emit(0x2b,3,...u(off));else if(x.element==='f32')emit(0x2a,2,...u(off));else emit(0x28,2,...u(off));break}
    case'call':x.a.forEach(e);if(intrinsic.has(x.name))emit(intrinsic.get(x.name));else if(i32Scalar.has(x.name))i32op(x);else if(typedIntrinsic.has(x.name)){if(localMeter&&['trunc_i32','trunc_i32_f32'].includes(x.name))flush();if(x.name==='clamp_f32'||x.name==='norm3_f32')mathCall(x.name);else emit(...typedIntrinsic.get(x.name)[2])}else if(small.has(x.name))smallReturn(small.get(x.name),x.a.length);else call(fnIdx.get(x.name));break;
-   case'un':if(x.op==='!'){e(x.x);emit(0x45)}else if(isFloat(x.ty)){e(x.x);emit(x.ty==='f32'?0x8c:0x9a)}else{icon(0);e(x.x);emit(0x6b)}break;
-   case'bin':if(isFloat(x.a.ty)){e(x.a);e(x.b);emit((x.a.ty==='f32'?f32Ops:floatOps)[x.op])}else if(!options.noMemFusion&&x.op!=='&&'&&x.op!=='||'&&x.a.k==='memop'&&x.b.k==='memop'&&x.a.name==='wwrite'&&x.b.name==='wread'&&x.a.array===x.b.array&&x.a.a.slice(0,3).every((v,i)=>['n','v'].includes(v.k)&&v.k===x.b.a[i].k&&(v.k==='n'?v.v===x.b.a[i].v:v.idx===x.b.a[i].idx))){
+   case'un':if(x.op==='!'){e(x.x);emit(0x45)}else if(x.ty==='big'){icon(0);e(x.x);icon(0);call(bigImport+1)}else if(isFloat(x.ty)){e(x.x);emit(x.ty==='f32'?0x8c:0x9a)}else{icon(0);e(x.x);emit(0x6b)}break;
+   case'bin':if(x.a.ty==='big'){icon(bigOps[x.op]);e(x.a);e(x.b);call(bigImport+1)}else if(isFloat(x.a.ty)){e(x.a);e(x.b);emit((x.a.ty==='f32'?f32Ops:floatOps)[x.op])}else if(!options.noMemFusion&&x.op!=='&&'&&x.op!=='||'&&x.a.k==='memop'&&x.b.k==='memop'&&x.a.name==='wwrite'&&x.b.name==='wread'&&x.a.array===x.b.array&&x.a.a.slice(0,3).every((v,i)=>['n','v'].includes(v.k)&&v.k===x.b.a[i].k&&(v.k==='n'?v.v===x.b.a[i].v:v.idx===x.b.a[i].idx))){
     memop(x.a,true);emit(ops[x.op])
    }else if(x.op==='&&'){e(x.a);emit(0x04,0x7f);e(x.b);emit(0x45,0x45,0x05);icon(0);emit(0x0b)}
     else if(x.op==='||'){e(x.a);emit(0x04,0x7f);icon(1);emit(0x05);e(x.b);emit(0x45,0x45,0x0b)}
@@ -1266,7 +1278,7 @@ function generate(ast,genOptions={}){
   case'ret':e(s.x);finish();break;
   case'out':if(s.x.ty==='str'&&s.x.k!=='str'){
     e(s.x);emit(0x22,...u(temp));icon(4);emit(0x6a);get(temp);emit(0x28,2,0);call(1)
-   }else if(s.x.k==='str'){let bytes=[...enc.encode(s.x.v)];if(offset+bytes.length>(ast.cells<=10000?65536:ast.cells*4+65536))throw new TrashError(null,'Строки не помещаются в память');icon(offset);icon(bytes.length);call(1);data.push([0,0x41,...signed(offset),0x0b,...u(bytes.length),...bytes]);offset+=bytes.length}else{e(s.x);if(isFloat(s.x.ty)){if(s.x.ty==='f32')emit(0xbb);call(floatOutIndex)}else call(0)}break;
+   }else if(s.x.k==='str'){let bytes=[...enc.encode(s.x.v)];if(offset+bytes.length>(ast.cells<=10000?65536:ast.cells*4+65536))throw new TrashError(null,'Строки не помещаются в память');icon(offset);icon(bytes.length);call(1);data.push([0,0x41,...signed(offset),0x0b,...u(bytes.length),...bytes]);offset+=bytes.length}else{e(s.x);if(isFloat(s.x.ty)){if(s.x.ty==='f32')emit(0xbb);call(floatOutIndex)}else if(s.x.ty==='big')call(bigImport+2);else call(0)}break;
   case'if':controlDepth++;branch(s);controlDepth--;if(!s.e.length&&alwaysReturns(s.b))assume(s.x,false);break;
   case'loop':{let n=f.locals.size+s.id;
    // Fixed-trip straight-line loop: retain only invariants and exact single-step
@@ -1422,6 +1434,7 @@ function generate(ast,genOptions={}){
   ...deps.map(f=>[...str('link'),...str(f.name),0,...u(signature(f))]),
   ...(options.profile?[[...str('trash'),...str('trace'),0,0]]:[]),
   ...(floatOut?[[...str('trash'),...str('number_f64'),0,...u(floatOutType)]]:[]),
+  ...(ast.hasBig?['big_literal','big_op','big_print'].map((name,i)=>[...str('trash'),...str(name),0,...u(bigTypes[i])]):[]),
   ...(imported?[[...str('trash'),...str('memory'),2,1,...u(pagesForData),...u(pagesForData)]]:[]),
   ...(options.project?[[...str('trash'),...str('fuel'),3,0x7f,1]]:[])]);
  const signatures=[2,...fnTypes,...(fuelMode==='call'?[2]:[])];
@@ -1491,12 +1504,20 @@ function verifyPack(s,options={}){
 async function createRuntime(bytes,options={}){
  let instance,output=[],steps=0,siz=0,max=Math.max(1,Math.min(50000,Math.floor(Number(options.maxSteps)||50000)));
  function push(s){s=Object.is(s,-0)?'-0':String(s);siz+=s.length;if(output.length>=3000||siz>65536)throw Error('Лимит вывода');output.push(s)}
- const inst=await WebAssembly.instantiate(bytes,{trash:{number:push,number_f64:push,text:(p,n)=>{if(p<0||n<0||p+n>instance.exports.memory.buffer.byteLength||n>65536)throw Error('Невалидная строка');push(dec.decode(new Uint8Array(instance.exports.memory.buffer,p,n)))},tick:()=>{if(++steps>max)throw Error('Лимит шагов: '+max)}}});instance=inst instanceof WebAssembly.Instance?inst:inst.instance;
+ // The arena is per exported call. No handles survive a call, since v1
+ // forbids BigInt globals, arrays and external signatures.
+ let arena=[null],bigCount=0;
+ function chargeBig(){if(++bigCount>BIG_OPS)throw bigError('BigInt: превышен бюджет операций')}
+ function putBig(v){validBig(v);if(arena.length>BIG_VALUES)throw bigError('BigInt: превышен бюджет значений');arena.push(v);return arena.length-1}
+ function getBig(h){if(!Number.isInteger(h)||h<1||h>=arena.length)throw bigError('BigInt: недопустимый дескриптор','BIGINT_HANDLE');return arena[h]}
+ function bigLiteral(p){chargeBig();const mem=instance.exports.memory.buffer;if(!Number.isInteger(p)||p<0||p>mem.byteLength-4)throw bigError('BigInt: недопустимый адрес','BIGINT_HANDLE');const n=new DataView(mem).getUint32(p,true);if(n<1||n>BIG_DIGITS||p+4+n>mem.byteLength)throw bigError('BigInt: недопустимый литерал','BIGINT_LIMIT');const value=dec.decode(new Uint8Array(mem,p+4,n));if(!/^\d+$/.test(value))throw bigError('BigInt: неверные цифры','BIGINT_HANDLE');return putBig(BigInt(value))}
+ function bigBinary(op,a,b){chargeBig();const x=getBig(a);if(op===0)return putBig(-x);const y=getBig(b);switch(op){case 1:return putBig(x+y);case 2:return putBig(x-y);case 3:return putBig(x*y);case 4:case 5:if(y===0n)throw bigError('Деление BigInt на ноль','BIGINT_DIV_ZERO');return putBig(op===4?x/y:x%y);case 6:return +(x===y);case 7:return +(x!==y);case 8:return +(x<y);case 9:return +(x>y);case 10:return +(x<=y);case 11:return +(x>=y);default:throw bigError('BigInt: недопустимая операция','BIGINT_HANDLE')}}
+ const inst=await WebAssembly.instantiate(bytes,{trash:{number:push,number_f64:push,big_literal:bigLiteral,big_op:bigBinary,big_print:h=>{chargeBig();push(getBig(h).toString())},text:(p,n)=>{if(p<0||n<0||p+n>instance.exports.memory.buffer.byteLength||n>65536)throw Error('Невалидная строка');push(dec.decode(new Uint8Array(instance.exports.memory.buffer,p,n)))},tick:()=>{if(++steps>max)throw Error('Лимит шагов: '+max)}}});instance=inst instanceof WebAssembly.Instance?inst:inst.instance;
  const fuel=instance.exports.__fuel,budget=instance.exports['trash.budget'];
  if(budget)budget.value=max;
  return {call(name,...args){
   if(name==='memory'||typeof instance.exports[name]!=='function')throw Error('Неизвестная функция экспорта');
-  steps=0;output=[];siz=0;if(fuel&&!budget)fuel.value=max;
+  steps=0;output=[];siz=0;arena=[null];bigCount=0;if(fuel&&!budget)fuel.value=max;
   let value;try{value=instance.exports[name](...args)}catch(err){throw locate(err,bytes,fuel&&fuel.value<0?max:0)}
   if(fuel)steps=max-fuel.value;return {value,output:[...output],steps}
  },exports:instance.exports}
