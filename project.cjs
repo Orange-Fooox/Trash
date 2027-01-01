@@ -39,11 +39,12 @@ function definition(item,name){
 function compileModule(name,source,links,key){
  try{
   const {ast,bytes}=T.compile(source,{project:true,links,skipCompact:true});
+  if(ast.functions.some(f=>f.params.some((_,i)=>f.localTypes[i]==='str')||f.retType==='str'))fail('String handles cannot cross module boundaries');
   if(ast.run.body.length)fail('Project modules require explicit functions for executable statements');
   const functions=new Map(ast.functions.map(f=>[f.name,{
    params:f.localTypes.slice(0,f.params.length),result:f.retType,span:f.span
   }]));
-  const layout=JSON.stringify(ast.arrays.map(a=>[a.name,a.base,a.size]));
+  const layout=JSON.stringify(ast.arrays.map(a=>[a.name,a.base,a.size,a.ty]));
   return {key,source,links,functions,bytes,module:new WebAssembly.Module(bytes),layout,cells:ast.cells}
  }catch(e){e.message=name+': '+e.message;throw e}
 }

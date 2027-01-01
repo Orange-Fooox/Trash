@@ -18,6 +18,8 @@ const imm = n=>[n&255,(n>>>8)&255,(n>>>16)&255,n>>>24];
 
 function emitChecked(source, name, win, {optimize=true}={}) {
   const ast = parse(source);
+  if (ast.arrays.some(a=>a.initial!==undefined||a.ty==='f64')) unsupported('typed or initialized memory');
+  if (ast.functions.some(f=>f.localTypes.includes('str')||f.retType==='str')) unsupported('string handles');
   const functions = new Map(ast.functions.map(f=>[f.name,f]));
   const root = functions.get(name);
   if (!root) throw Error('Unknown function: '+name);

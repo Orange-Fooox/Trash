@@ -3,6 +3,7 @@ const path=require('node:path');
 const {spawnSync}=require('node:child_process');
 const root=path.resolve(__dirname,'..');
 const scripts=[
+ 'tests/language.cjs',
  'tests/diagnostics.cjs',
  'tests/tests.cjs',
  'tests/tests-03.cjs',
