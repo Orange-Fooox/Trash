@@ -1,4 +1,4 @@
-# Trash 0.7 RC2
+# Trash 0.7 RC3
 
 Примеры ниже используют Node 24. Пробуй код в [Trash Studio](../Trash-Studio.html) или через JSONL командой `node trash-cli.cjs`. Значение `release` приходит из package.json. Прежние интерфейсы CLI и MCP сохраняют версию протокола 0.4.0.
 
