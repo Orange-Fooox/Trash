@@ -1,8 +1,8 @@
 {
   "name": "Trash Studio",
   "version": "0.7.0-rc.3",
-  "htmlBytes": 113778,
-  "studioSha256": "170e4125efc0c55fd53c7acabc2d836530e24fdc4845ac7c52ea9890ff841749",
-  "compilerSha256": "47050f3633bcefc1362b0377cdc5bc1e9dccf68b58b3f154e32491fe914945",
+  "htmlBytes": 123757,
+  "studioSha256": "1683eccb496ec8b6c4606d3ec580ec28d461d50ced2eb1847b00c3e320fd1df0",
+  "compilerSha256": "3ac8af938df42e507c90a178c19050d3601b71f39e031ce95cf8b8b8aab0a109",
   "templateSha256": "50b90256179f2ea658136e77588b3c33edde1cba394efae0033d3bff8db94b91"
 }
