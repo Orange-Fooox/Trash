@@ -285,13 +285,13 @@ $scan(){
    ?tk[j]!=40{^bad(6)}j=j+1;fnb[a]=j;cnt=0;
    ?tk[j]!=41{
     &tk[j]==100{
-     j=j+1;ty=127;?tk[j]==58{j=j+1;?tk[j]!=100{^bad(38)}ty=tyname(j);?ty==121{^bad(38)}j=j+1}
+     j=j+1;ty=127;?tk[j]==58{j=j+1;?tk[j]!=100{^bad(38)}ty=tyname(j);?ty==121{st[30]=1}j=j+1}
      ?cnt>=16{^bad(9)}fpt[a*16+cnt]=ty;cnt=cnt+1;
      ?tk[j]==44{j=j+1}:{?tk[j]!=41{^bad(8)}}
     }
    }
    ?tk[j]!=41||cnt>16{^bad(9)}
-   j=j+1;ty=127;?tk[j]==58{j=j+1;?tk[j]!=100{^bad(38)}ty=tyname(j);?ty==121{^bad(38)}j=j+1}
+   j=j+1;ty=127;?tk[j]==58{j=j+1;?tk[j]!=100{^bad(38)}ty=tyname(j);?ty==121{st[30]=1}j=j+1}
    ?tk[j]!=123{^bad(9)}
    fnm[a]=t;fna[a]=alias;fnp[a]=cnt;frt[a]=ty;j=j+1;dep=1;
    &j<st[2]-1&&dep>0{?tk[j]==123{dep=dep+1}?tk[j]==125{dep=dep-1}j=j+1}
@@ -809,6 +809,32 @@ $datasec(){
  }
  sec(11);^0
 }
+$bigsig(f){
+ @j=0;@b=frt[f]==121;@str=frt[f]==120;
+ &j<fnp[f]{?fpt[f*16+j]==121{b=1}?fpt[f*16+j]==120{str=1}j=j+1}
+ ?b&&str{^bad(38)}^b
+}
+$jsonname(t){@i=0;put(34);&i<tl[t]{put(src[tb[t]+i]);i=i+1}put(34);^0}
+$jsonkind(k){
+ put(34);
+ ?k==121{put(98);put(105);put(103)}:{?k==127{put(105);put(51);put(50)}:{?k==125{put(102);put(51);put(50)}:{?k==124{put(102);put(54);put(52)}:{^bad(38)}}}}
+ put(34);^0
+}
+$bigmetadata(){
+ @i=0;@j=0;@count=0;
+ &i<st[9]&&st[4]==0{count=count+bigsig(i);i=i+1}
+ ?count==0||st[4]!=0{^0}
+ u(15);put(116);put(114);put(97);put(115);put(104);put(46);put(98);put(105);put(103);put(105);put(110);put(116);put(46);put(118);put(49);put(91);i=0;count=0;
+ &i<st[9]&&st[4]==0{
+  ?bigsig(i){
+   ?count{put(44)}count=count+1;
+   put(123);put(34);put(110);put(97);put(109);put(101);put(34);put(58);jsonname(fnm[i]);put(44);put(34);put(112);put(97);put(114);put(97);put(109);put(115);put(34);put(58);put(91);j=0;
+   &j<fnp[i]{?j{put(44)}jsonkind(fpt[i*16+j]);j=j+1}
+   put(93);put(44);put(34);put(114);put(101);put(116);put(117);put(114);put(110);put(115);put(34);put(58);jsonkind(frt[i]);put(125)
+  }i=i+1
+ }
+ put(93);sec(0);^0
+}
 $buildpass(n,fp){
  @i=0;&i<32{st[i]=0;i=i+1}st[28]=fp;
  ?n<1||n>80000{^0-1}
@@ -818,7 +844,7 @@ $buildpass(n,fp){
  types();imports();funcsec();memorysec();globsec();expsec();
  u(st[9]+2);funbody(0-1);i=0;&i<st[9]&&st[4]==0{funbody(i);i=i+1}
  ?st[4]!=0{^0-st[4]}
- fuelbody();sec(10);datasec();^st[6]
+ fuelbody();sec(10);datasec();?st[30]{bigmetadata()}?st[4]!=0{^0-st[4]}^st[6]
 }
 $build(n){@v=buildpass(n,0);?v>=0&&st[29]{^buildpass(n,1)}^v}
 $errpos(){^st[14]}
