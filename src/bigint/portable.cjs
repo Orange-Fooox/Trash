@@ -113,13 +113,15 @@ function lower(source,name){
  '$arrload(a,d){@p=readslot(a);?p<0||p>='+Math.max(1,slots)+'{^8}^slotmove(p,d)}\n'+
  '$arrstore(a,v){@p=readslot(a);?p<0||p>='+Math.max(1,slots)+'{^8}^slotmove(v,p)}\n'+
  '$scalarop(op,s){@a=readi(0);@b=readi(257);@v=0;?op==20{v=a+b}?op==21{v=a-b}?op==22{v=a*b}?op==23||op==24{?b==0{^6}?a==-2147483648&&b==-1{?op==23{^7}v=0}:{?op==23{v=a/b}:{v=a%b}}}?op==25{v=a==b}?op==26{v=a!=b}?op==27{v=a<b}?op==28{v=a>b}?op==29{v=a<=b}?op==30{v=a>=b}?op==31{v=band(a,b)}?op==32{v=bor(a,b)}?op==33{v=bxor(a,b)}?op==34{v=shl(a,b)}?op==35{v=shr(a,b)}?op==36{v=ushr(a,b)}^writei(s,v)}\n';
- return {source:lowered,slots:Math.max(1,slots),constants:[...constants],initializers,arity:root.params.length,paramTypes:root.localTypes.slice(0,root.params.length),result,resultType:root.retType,plan}
+ return {source:lowered,slots:Math.max(1,slots),constants:[...constants],initializers,persistBase:root.params.length,persistCount:ast.arrays.reduce((n,a)=>n+a.size,0),arity:root.params.length,paramTypes:root.localTypes.slice(0,root.params.length),result,resultType:root.retType,plan}
 }
-function prepareInput(p,args){
+function initialState(p){const words=new Int32Array(p.persistCount*SLOT);for(const [v,s] of p.initializers)words.set(fromDecimal(v),(s-p.persistBase)*SLOT);return words}
+function prepareInput(p,args,state){
  if(!Array.isArray(args)||args.length!==p.arity)fail('Invalid argument count','BIGINT_ABI');
  const words=new Int32Array(p.slots*SLOT);
  for(let i=0;i<args.length;i++){let arg=args[i];if(p.paramTypes[i]==='i32'){if(typeof arg==='number')arg=String(arg);if(typeof arg!=='string'||! /^-?\d+$/.test(arg)||!Number.isInteger(Number(arg))||Number(arg)<-2147483648||Number(arg)>2147483647)fail('Expected signed i32 argument','BIGINT_ABI');arg=String(Number(arg))}words.set(fromDecimal(arg),i*SLOT)}
  for(const [v,s] of [...p.constants,...p.initializers])words.set(fromDecimal(v),s*SLOT);
+ if(state!==undefined){if(!(state instanceof Int32Array)||state.length!==p.persistCount*SLOT)fail('Invalid portable session state','BIGINT_HANDLE');words.set(state,p.persistBase*SLOT)}
  return words
 }
 function status(s){if(s===2)fail('BigInt overflow','BIGINT_LIMIT');if(s===5)fail('BigInt division by zero','BIGINT_DIV_ZERO');if(s===6)fail('i32 division by zero','DIV_ZERO');if(s===7)fail('i32 division overflow','DIV_OVERFLOW');if(s===8)fail('Array index out of bounds','BIGINT_BOUNDS');if(s!==0)fail('Portable kernel status '+s,'BIGINT_HANDLE')}
@@ -128,8 +130,10 @@ async function wasm(p,backend='js'){
  if(backend==='js')bytes=T.compile(p.source).bytes;
  else if(backend==='selfhost'){const seed=Buffer.from(fs.readFileSync(path.join(__dirname,'../../selfhost/compiler.wasm.b64'),'utf8').trim(),'base64');bytes=(await makeCompiler(seed))(p.source)}
  else fail('Unknown portable backend');
- return {bytes,async call(args){
-  const instance=(await WebAssembly.instantiate(bytes,{trash:{number(){},text(){},tick(){}}})).instance,e=instance.exports,words=new Int32Array(e.memory.buffer);words.set(prepareInput(p,args),BASE);
+ async function run(args,state){
+  const input=prepareInput(p,args,state);
+  const instance=(await WebAssembly.instantiate(bytes,{trash:{number(){},text(){},tick(){}}})).instance,e=instance.exports,words=new Int32Array(e.memory.buffer);words.set(input,BASE);
+  try{
   let budget=MAXCALLS;
   const call=(name,...a)=>{if(--budget<0)fail('Portable call budget','BIGINT_LIMIT');e.__fuel.value=50000;return e[name](...a)};
   for(let ip=0;ip<p.plan.length;){const s=p.plan[ip++];
@@ -150,7 +154,9 @@ async function wasm(p,backend='js'){
   }
   const exact=toDecimal(words.slice(BASE+p.result*SLOT,BASE+(p.result+1)*SLOT));
   return {value:p.resultType==='i32'?Number(exact):exact,valueType:p.resultType}
- }}
+  }finally{if(state)state.set(words.subarray(BASE+p.persistBase*SLOT,BASE+(p.persistBase+p.persistCount)*SLOT))}
+ }
+ return {bytes,call:args=>run(args),session(){let state=initialState(p),busy=false;return {async call(args){if(busy)fail('Portable session is busy','BIGINT_PORTABLE_BUSY');busy=true;try{return await run(args,state)}finally{busy=false}},reset(){if(busy)fail('Portable session is busy','BIGINT_PORTABLE_BUSY');state=initialState(p)}}}}
 }
 function native(p,dir,format=process.platform==='win32'?'coff':'elf'){
  const win=process.platform==='win32';if(win&&format!=='coff')fail('Windows requires COFF');const names=['prepare','save','relation','combine','mulstart','mulstep','divstart','divstep','slotmove','truth','boolsave','scalarop','checkaddr','writei','arrload','arrstore'],decl=[],objs=[],dispatch=[];let max=0;
@@ -193,16 +199,31 @@ for(int ip=0;ip<${p.plan.length};){
  if(v){st=v;break;}if(call(1,s,plan[i][3],0)||s[0]){st=3;break;}
 }
 if(budget<0)st=2;
-if(mem[0]!=0x12345678||mem[${max+1}]!=0x12345678)st=3;
+if(mem[0]!=0x12345678||mem[${max+1}]!=0x12345678)return 7;
 if(!st)memcpy(out+1,s+18+${BASE}+${p.result*SLOT},257*4);
-out[0]=st;return fwrite(out,sizeof(out),1,stdout)==1?0:4;}`;
+out[0]=st;if(fwrite(out,sizeof(out),1,stdout)!=1)return 4;if(${p.persistCount}>0&&fwrite(s+18+${BASE+p.persistBase*SLOT},4,${p.persistCount*SLOT},stdout)!=${p.persistCount*SLOT})return 5;return 0;}`;
  const cf=path.join(dir,'driver.c'),exe=path.join(dir,'portable-big'+(win?'.exe':''));fs.writeFileSync(cf,C);
  if(win){const {cc,env}=getWindowsToolchain();exec(cc,['/nologo','/O2','/MT',cf,...objs,'/Fe:'+exe],{cwd:dir,env})}
  else exec('cc',['-O2',cf,...objs,'-Wl,-z,noexecstack','-o',exe]);
- return {exe,call(args){const input=prepareInput(p,args),out=exec(exe,[],{input:Buffer.from(input.buffer),timeout:30000});if(out.length!==258*4)fail('Invalid native output');const words=new Int32Array(out.buffer,out.byteOffset,258);status(words[0]);let exact=toDecimal(words.slice(1));return {value:p.resultType==='i32'?Number(exact):exact,valueType:p.resultType}}}
+ function run(args,state){
+  const input=prepareInput(p,args,state),out=exec(exe,[],{input:Buffer.from(input.buffer),timeout:30000});
+  if(out.length!==(258+p.persistCount*SLOT)*4)fail('Invalid native output');
+  let words=new Int32Array(out.buffer,out.byteOffset,258+p.persistCount*SLOT);
+  if(state)state.set(words.subarray(258));
+  status(words[0]);let exact=toDecimal(words.slice(1,258));return {value:p.resultType==='i32'?Number(exact):exact,valueType:p.resultType}
+ }
+ return {exe,call:args=>run(args),session(){let state=initialState(p);return {call:args=>run(args,state),reset(){state=initialState(p)}}}}
+
 }
 module.exports={lower,wasm,native,fromDecimal,toDecimal};
-if(require.main===module)(async()=>{const [, ,file,fn,backend,...args]=process.argv;if(!file||!fn||!backend)fail('Usage: node src/bigint/portable.cjs source.trash fn js|selfhost|native [decimal arguments]');const p=lower(fs.readFileSync(file,'utf8'),fn);
- if(backend==='native'){const dir=fs.mkdtempSync(path.join(os.tmpdir(),'trash-portable-big-'));try{console.log(JSON.stringify(native(p,dir).call(args)))}finally{fs.rmSync(dir,{recursive:true,force:true})}}
- else console.log(JSON.stringify(await (await wasm(p,backend)).call(args)))
+if(require.main===module)(async()=>{
+ const [, ,file,fn,backend,...args]=process.argv;if(!file||!fn||!backend)fail('Usage: node src/bigint/portable.cjs source.trash fn js|selfhost|native [decimal arguments | --stdio]');
+ const p=lower(fs.readFileSync(file,'utf8'),fn);let dir;
+ try{
+  let built;if(backend==='native'){dir=fs.mkdtempSync(path.join(os.tmpdir(),'trash-portable-big-'));built=native(p,dir)}else built=await wasm(p,backend);
+  if(args.length===1&&args[0]==='--stdio'){
+   const session=built.session(),rl=require('node:readline').createInterface({input:process.stdin,crlfDelay:Infinity});
+   for await(const line of rl){try{const q=JSON.parse(line);if(q&&q.op==='reset'){session.reset();console.log(JSON.stringify({ok:true,reset:true}))}else{if(!q||!Array.isArray(q.args))fail('Expected JSON args array','BIGINT_ABI');console.log(JSON.stringify(await session.call(q.args)))}}catch(e){console.log(JSON.stringify({error:e.message,code:e.code}))}}
+  }else console.log(JSON.stringify(await built.call(args)));
+ }finally{if(dir)fs.rmSync(dir,{recursive:true,force:true})}
 })().catch(e=>{console.error(JSON.stringify({error:e.message,code:e.code}));process.exitCode=1});

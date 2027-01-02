@@ -26,6 +26,7 @@ const scripts=[
  'tests/bigint-portable-control.cjs',
  'tests/bigint-portable-i32.cjs',
  'tests/bigint-portable-arrays.cjs',
+ 'tests/bigint-portable-session.cjs',
  'tests/tests-simd-f32.cjs',
  'tests/chess-test.cjs',
  'tests/benchmarks/perf/tests-perf.cjs',
