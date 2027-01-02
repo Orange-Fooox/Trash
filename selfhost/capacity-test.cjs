@@ -24,7 +24,7 @@ const T=require('../compiler.js');
  }
  // Instantiate a legacy-layout compiler with a known output offset, no capacity export.
  const oldSource=fs.readFileSync(path.join(__dirname,'compiler.trash'),'utf8').replace('@src[80000]','@src[40000]').replaceAll('[64001]','[32001]').replace('n>=64000','n>=32000').replace('n>80000','n>40000').replaceAll('[81000]','[41000]').replace('$source_capacity(){^80000}\n','');
- const oldSeed=T.compile(oldSource,{skipCompact:true}).bytes,legacy=await makeCompiler(oldSeed);
+ const oldSeed=T.compile(oldSource,{skipCompact:true,limits:{sourceUnits:80000,lexerTokens:64000,functions:448}}).bytes,legacy=await makeCompiler(oldSeed);
  assert.deepEqual(legacy(source),compile(source)); 
  assert.throws(()=>legacy('#'+'z'.repeat(40000)+'\n>1'),/bootstrap limit: 40000 bytes/);
  for(let i=0;i<200;i++){

@@ -16,7 +16,7 @@ async function makeCompiler(bytes) {
     return out;
   };
 }
-async function run(bytes,fn='run',args=[],fuel=50000){let inst,output=[];const ret=await WebAssembly.instantiate(bytes,{trash:{number(x){output.push(String(x))},number_f64(x){output.push(Object.is(x,-0)?'-0':String(x))},text(p,n){output.push(new TextDecoder().decode(new Uint8Array(inst.exports.memory.buffer,p,n)))}}});inst=ret.instance??ret;inst.exports.__fuel.value=fuel;const value=inst.exports[fn](...args);return {value,output}}
+async function run(bytes,fn='run',args=[],fuel=50000){if(WebAssembly.Module.imports(new WebAssembly.Module(bytes)).some(i=>i.module==='trash'&&i.name.startsWith('big_'))){const rt=await require('../compiler.js').createRuntime(bytes,{maxSteps:fuel});const {value,output}=rt.call(fn,...args);return {value,output}}let inst,output=[];const ret=await WebAssembly.instantiate(bytes,{trash:{number(x){output.push(String(x))},number_f64(x){output.push(Object.is(x,-0)?'-0':String(x))},text(p,n){output.push(new TextDecoder().decode(new Uint8Array(inst.exports.memory.buffer,p,n)))}}});inst=ret.instance??ret;inst.exports.__fuel.value=fuel;const value=inst.exports[fn](...args);return {value,output}}
 module.exports={makeCompiler,run,sha};
 if(require.main===module)(async()=>{const source=fs.readFileSync(path.join(root,'compiler.trash'),'utf8').replace(/\r\n/g,'\n'),stage0=require(process.env.TRASH_STAGE0 || '../compiler.js'),seed=stage0.compile(source,{skipCompact:true,limits:{sourceUnits:80000,lexerTokens:64000,functions:448}}).bytes;
 const c0=await makeCompiler(seed),t=performance.now(),s1=c0(source);console.log('stage1 bytes',s1.length,'ms',performance.now()-t,'sha',sha(s1));
