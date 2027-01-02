@@ -5,17 +5,20 @@ function sha(bytes){return crypto.createHash('sha256').update(bytes).digest('hex
 async function makeCompiler(bytes) {
   let ins;const ret=await WebAssembly.instantiate(bytes,{trash:{number(){throw Error('Compiler emitted diagnostic output')},text(){throw Error('Compiler emitted unexpected text')}}});ins=ret.instance??ret;
   assert.equal(typeof ins.exports.build,'function');assert(ins.exports.memory instanceof WebAssembly.Memory);
-  return function compile(s){const b=Buffer.from(s,'utf8');if(!b.length||b.length>40000)throw Error('Source exceeds bootstrap limit');
+  ins.exports.__fuel.value=1000;
+  const capacity=typeof ins.exports.source_capacity==='function'?ins.exports.source_capacity():40000;
+  if(![40000,80000].includes(capacity)||(capacity+1000000)*4>ins.exports.memory.buffer.byteLength)throw Error('Invalid bootstrap capacity');
+  return function compile(s){const b=Buffer.from(s,'utf8');if(!b.length||b.length>capacity)throw Error('Source exceeds bootstrap limit: '+capacity+' bytes');
     const mem=new Int32Array(ins.exports.memory.buffer);mem.set(b,0);
     ins.exports.__fuel.value=2_000_000_000;const n=ins.exports.build(b.length);if(n<0){const byte=Math.max(0,ins.exports.errpos());const prefix=b.subarray(0,byte).toString('utf8'),lines=prefix.split('\n');const e=new Error('Trash error '+(-n)+' at '+lines.length+':'+(lines.at(-1).length+1)+' (byte '+byte+')');e.line=lines.length;e.column=lines.at(-1).length+1;throw e;}
     if(n<8||n>1_000_000)throw Error('Invalid output length '+n);
-    const out=Uint8Array.from(mem.subarray(40000,40000+n));assert(WebAssembly.validate(out),'Bootstrap emitted invalid WASM');
+    const out=Uint8Array.from(mem.subarray(capacity,capacity+n));assert(WebAssembly.validate(out),'Bootstrap emitted invalid WASM');
     return out;
   };
 }
 async function run(bytes,fn='run',args=[],fuel=50000){let inst,output=[];const ret=await WebAssembly.instantiate(bytes,{trash:{number(x){output.push(String(x))},number_f64(x){output.push(Object.is(x,-0)?'-0':String(x))},text(p,n){output.push(new TextDecoder().decode(new Uint8Array(inst.exports.memory.buffer,p,n)))}}});inst=ret.instance??ret;inst.exports.__fuel.value=fuel;const value=inst.exports[fn](...args);return {value,output}}
 module.exports={makeCompiler,run,sha};
-if(require.main===module)(async()=>{const source=fs.readFileSync(path.join(root,'compiler.trash'),'utf8').replace(/\r\n/g,'\n'),stage0=require(process.env.TRASH_STAGE0 || '../compiler.js'),seed=stage0.compile(source,{skipCompact:true}).bytes;
+if(require.main===module)(async()=>{const source=fs.readFileSync(path.join(root,'compiler.trash'),'utf8').replace(/\r\n/g,'\n'),stage0=require(process.env.TRASH_STAGE0 || '../compiler.js'),seed=stage0.compile(source,{skipCompact:true,limits:{sourceUnits:80000,lexerTokens:64000,functions:448}}).bytes;
 const c0=await makeCompiler(seed),t=performance.now(),s1=c0(source);console.log('stage1 bytes',s1.length,'ms',performance.now()-t,'sha',sha(s1));
 const c1=await makeCompiler(s1),s2=c1(source);console.log('stage2 bytes',s2.length,'sha',sha(s2));assert.deepEqual(s1,s2);
 const c2=await makeCompiler(s2),s3=c2(source);assert.deepEqual(s2,s3);

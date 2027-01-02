@@ -1,13 +1,13 @@
 # Trash bootstrap compiler. i32 grammar, multilingual keywords, UTF-8 strings.
 # Source and output use i32 cells containing bytes. Only the host moves bytes.
-@src[40000];
+@src[80000];
 @out[1000000];
 @st[32];
-@tk[32001];
-@tb[32001];
-@tl[32001];
-@tv[32001];
-@skip[32001];
+@tk[64001];
+@tb[64001];
+@tl[64001];
+@tv[64001];
+@skip[64001];
 @an[512];
 @ab[512];
 @az[512];@atp[512];@gn[512];@gv[512];@gt[512];
@@ -20,8 +20,8 @@
 @lty[512];
 @frt[224];
 @fpt[3584];
-@nd[41000];
-@dd[41000];
+@nd[81000];
+@dd[81000];
 @buf[1000000];
 @db[40000];
 @ds[20000];
@@ -35,7 +35,7 @@ $badat(ec,p){?st[4]==0{st[4]=ec;st[14]=p}st[3]=st[2]-1;^0}
 $letter(ch){^ch>=65&&ch<=90||ch>=97&&ch<=122||ch==95||ch>=128}
 $digit(ch){^ch>=48&&ch<=57}
 $add(k,b,l,v){
- @n=st[2];?n>=32000{^bad(1)}
+ @n=st[2];?n>=64000{^bad(1)}
  tk[n]=k;tb[n]=b;tl[n]=l;tv[n]=v;skip[n]=0;st[2]=n+1;^1
 }
 $keyword(b,n){
@@ -785,7 +785,7 @@ $datasec(){
 }
 $buildpass(n,fp){
  @i=0;&i<32{st[i]=0;i=i+1}st[28]=fp;
- ?n<1||n>40000{^0-1}
+ ?n<1||n>80000{^0-1}
  st[0]=n;lex(n);?st[4]!=0{^0-st[4]}
  scan();?st[4]==0{capture()}?st[4]!=0{^0-st[4]}
  ou(0);ou(97);ou(115);ou(109);ou(1);ou(0);ou(0);ou(0);
@@ -796,3 +796,4 @@ $buildpass(n,fp){
 }
 $build(n){@v=buildpass(n,0);?v>=0&&st[29]{^buildpass(n,1)}^v}
 $errpos(){^st[14]}
+$source_capacity(){^80000}
