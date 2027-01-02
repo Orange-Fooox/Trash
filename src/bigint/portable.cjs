@@ -38,16 +38,16 @@ function lower(source,name){
  const move=(a,out)=>emit(11,a,0,out);
  function lowerFunction(f,args){
   if(!f||active.has(f.name))fail('Portable BigInt rejects recursive calls');
-  if(f.localTypes.some(t=>t!=='big')||!['big','i32'].includes(f.retType))fail('Portable BigInt requires all parameters/locals big');
+  if(f.localTypes.some(t=>!['big','i32'].includes(t))||!['big','i32'].includes(f.retType))fail('Portable BigInt requires big or i32 parameters and locals');
   active.add(f.name);
   const local=new Map(),returns=[],out=alloc();
   for(let i=0;i<f.params.length;i++){let dest=alloc();local.set(i,dest);move(args[i],dest)}
   function expr(x){
    if(x.k==='v'){if(!local.has(x.idx))fail('Uninitialized local');return local.get(x.idx)}
    if(x.k==='big'||x.k==='n')return constant(String(x.v));
-   if(x.k==='call')return lowerFunction(funcs.get(x.name),x.a.map(expr));
+   if(x.k==='call'){const bit=['band','bor','bxor','shl','shr','ushr'].indexOf(x.name);if(bit>=0){let a=expr(x.a[0]),b=expr(x.a[1]),out=alloc();emit(31+bit,a,b,out);return out}return lowerFunction(funcs.get(x.name),x.a.map(expr))}
    let op,a,b;
-   if(x.k==='un'&&x.op==='-'&&x.ty==='big'){op=1;a=constant('0');b=expr(x.x)}
+   if(x.k==='un'&&x.op==='-'&&['big','i32'].includes(x.ty)){op=x.ty==='i32'?21:1;a=constant('0');b=expr(x.x)}
    else if(x.k==='un'&&x.op==='!'){op=5;a=expr(x.x);b=constant('0')}
    else if(x.k==='bin'&&(x.op==='&&'||x.op==='||')){
     const result=alloc(),left=expr(x.a);let branch=emit(12,left);
@@ -58,7 +58,7 @@ function lower(source,name){
     }
     return result
    }
-   else if(x.k==='bin'&&Object.hasOwn(OPS,x.op)&&x.a.ty==='big'&&x.b.ty==='big'){op=OPS[x.op];a=expr(x.a);b=expr(x.b)}
+   else if(x.k==='bin'&&Object.hasOwn(OPS,x.op)&&['big','i32'].includes(x.a.ty)&&x.a.ty===x.b.ty){op=OPS[x.op]+(x.a.ty==='i32'?20:0);a=expr(x.a);b=expr(x.b)}
    else fail('Portable BigInt expression not supported: '+x.k);
    let result=alloc();emit(op,a,b,result);return result
   }
@@ -75,14 +75,13 @@ function lower(source,name){
     }else if(q.k==='while'||q.k==='loop'){
      let cnt;
      if(q.k==='loop'){
-      if(q.x.k!=='n'||q.x.v<0)fail('Portable repeat currently needs a nonnegative literal count');
-      cnt=alloc();move(constant(String(q.x.v)),cnt)
+      cnt=alloc();move(expr(q.x),cnt)
      }
      let start=plan.length,cond;
-     if(q.k==='loop'){cond=alloc();emit(8,cnt,constant('0'),cond)}else cond=expr(q.x);
+     if(q.k==='loop'){cond=alloc();emit(28,cnt,constant('0'),cond)}else cond=expr(q.x);
      let exit=emit(12,cond),ctx={breaks:[],continues:[]};body(q.b,depth+1,ctx);
      for(const i of ctx.continues)plan[i].out=plan.length;
-     if(q.k==='loop'){let next=alloc();emit(1,cnt,constant('1'),next);move(next,cnt)}
+     if(q.k==='loop'){let next=alloc();emit(21,cnt,constant('1'),next);move(next,cnt)}
      emit(13,0,0,start);plan[exit].out=plan.length;for(const i of ctx.breaks)plan[i].out=plan.length
     }else if(q.k==='break'||q.k==='continue'){if(!loop)fail('Invalid loop transfer');loop[q.k==='break'?'breaks':'continues'].push(emit(13))}
     else fail('Portable BigInt statement not supported: '+q.k)
@@ -102,17 +101,20 @@ function lower(source,name){
  '$relation(op){@c=compare();?op==5{^c==0}?op==6{^c!=0}?op==7{^c<0}?op==8{^c>0}?op==9{^c<=0}^c>=0}\n'+
  '$slotmove(a,b){@i=0;&i<257{vals[b*257+i]=vals[a*257+i];i=i+1}^0}\n'+
  '$truth(s){^vals[s*257]!=0}\n'+
- '$boolsave(s,v){@i=0;&i<257{vals[s*257+i]=0;i=i+1}?v{vals[s*257]=1;vals[s*257+1]=1}^0}\n';
- return {source:lowered,slots:Math.max(1,slots),constants:[...constants],arity:root.params.length,result,resultType:root.retType,plan}
+ '$boolsave(s,v){@i=0;&i<257{vals[s*257+i]=0;i=i+1}?v{vals[s*257]=1;vals[s*257+1]=1}^0}\n'+
+ '$readi(p){@v=bor(bank[p+1],shl(bank[p+2],16));?bank[p]<0{^0-v}^v}\n'+
+ '$writei(s,v){@i=0;@x=v;@sign=1;@n=0;?v<0{x=0-v;sign=0-1}&i<257{vals[s*257+i]=0;i=i+1}?x==0{^0}vals[s*257+1]=band(x,65535);vals[s*257+2]=ushr(x,16);n=1;?vals[s*257+2]!=0{n=2}vals[s*257]=sign*n;^0}\n'+
+ '$scalarop(op,s){@a=readi(0);@b=readi(257);@v=0;?op==20{v=a+b}?op==21{v=a-b}?op==22{v=a*b}?op==23||op==24{?b==0{^6}?a==-2147483648&&b==-1{?op==23{^7}v=0}:{?op==23{v=a/b}:{v=a%b}}}?op==25{v=a==b}?op==26{v=a!=b}?op==27{v=a<b}?op==28{v=a>b}?op==29{v=a<=b}?op==30{v=a>=b}?op==31{v=band(a,b)}?op==32{v=bor(a,b)}?op==33{v=bxor(a,b)}?op==34{v=shl(a,b)}?op==35{v=shr(a,b)}?op==36{v=ushr(a,b)}^writei(s,v)}\n';
+ return {source:lowered,slots:Math.max(1,slots),constants:[...constants],arity:root.params.length,paramTypes:root.localTypes.slice(0,root.params.length),result,resultType:root.retType,plan}
 }
 function prepareInput(p,args){
  if(!Array.isArray(args)||args.length!==p.arity)fail('Invalid argument count','BIGINT_ABI');
  const words=new Int32Array(p.slots*SLOT);
- for(let i=0;i<args.length;i++)words.set(fromDecimal(args[i]),i*SLOT);
+ for(let i=0;i<args.length;i++){let arg=args[i];if(p.paramTypes[i]==='i32'){if(typeof arg==='number')arg=String(arg);if(typeof arg!=='string'||! /^-?\d+$/.test(arg)||!Number.isInteger(Number(arg))||Number(arg)<-2147483648||Number(arg)>2147483647)fail('Expected signed i32 argument','BIGINT_ABI');arg=String(Number(arg))}words.set(fromDecimal(arg),i*SLOT)}
  for(const [v,s] of p.constants)words.set(fromDecimal(v),s*SLOT);
  return words
 }
-function status(s){if(s===2)fail('BigInt overflow','BIGINT_LIMIT');if(s===5)fail('BigInt division by zero','BIGINT_DIV_ZERO');if(s!==0)fail('Portable kernel status '+s,'BIGINT_HANDLE')}
+function status(s){if(s===2)fail('BigInt overflow','BIGINT_LIMIT');if(s===5)fail('BigInt division by zero','BIGINT_DIV_ZERO');if(s===6)fail('i32 division by zero','DIV_ZERO');if(s===7)fail('i32 division overflow','DIV_OVERFLOW');if(s!==0)fail('Portable kernel status '+s,'BIGINT_HANDLE')}
 async function wasm(p,backend='js'){
  let bytes;
  if(backend==='js')bytes=T.compile(p.source).bytes;
@@ -129,6 +131,7 @@ async function wasm(p,backend='js'){
    if(s.op===13){ip=s.out;continue}
    if(s.op===14)fail('Portable function fell through','BIGINT_HANDLE');
    status(call('prepare',s.a,s.b));
+   if(s.op>=20){status(call('scalarop',s.op,s.out));continue}
    if(s.op>=5){let v=call('relation',s.op);status(call('boolsave',s.out,v));continue}
    let v=s.op<2?call('combine',s.op):s.op===2?call('mulstart'):call('divstart',s.op===4?1:0),iterations=0;
    while(v===1){if(++iterations>1024)fail('Chunk budget','BIGINT_LIMIT');v=call(s.op===2?'mulstep':'divstep')}
@@ -139,7 +142,7 @@ async function wasm(p,backend='js'){
  }}
 }
 function native(p,dir,format=process.platform==='win32'?'coff':'elf'){
- const win=process.platform==='win32';if(win&&format!=='coff')fail('Windows requires COFF');const names=['prepare','save','relation','combine','mulstart','mulstep','divstart','divstep','slotmove','truth','boolsave'],decl=[],objs=[],dispatch=[];let max=0;
+ const win=process.platform==='win32';if(win&&format!=='coff')fail('Windows requires COFF');const names=['prepare','save','relation','combine','mulstart','mulstep','divstart','divstep','slotmove','truth','boolsave','scalarop'],decl=[],objs=[],dispatch=[];let max=0;
  for(const [i,name] of names.entries()){
   const sym='trash_big_'+name,cf=path.join(dir,sym+(win?'.obj':'.o'));let r=compileCheckedObject(p.source,name,format,sym);max=Math.max(max,r.layout.words);
   if(r.layout.cells!==BASE+p.slots*SLOT)fail('Portable memory layout mismatch');
@@ -170,6 +173,7 @@ for(int ip=0;ip<${p.plan.length};){
  if(op==13){ip=plan[i][3];continue;}
  if(op==14){st=3;break;}
  if(call(0,s,plan[i][1],plan[i][2])||s[0]){st=3;break;}
+ if(op>=20){if(call(11,s,op,plan[i][3])){st=3;break;}if(s[0]){st=s[0];break;}continue;}
  if(op>=5){if(call(2,s,op,0)){st=3;break;}v=s[0];if(call(10,s,plan[i][3],v)||s[0]){st=3;break;}continue;}
  if(call(op<2?3:op==2?4:6,s,op<2?op:op==4,0)){st=3;break;}v=s[0];it=0;
  while(v==1){if(++it>1024||budget<=0){v=2;break;}if(call(op==2?5:7,s,0,0)){v=3;break;}v=s[0];}

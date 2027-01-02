@@ -16,3 +16,7 @@ Run `node src/bigint/portable.cjs example.trash f native 9007199254740993 11` (o
 ## R8 control flow
 
 The typed front end emits bounded control-transfer instructions alongside kernel arithmetic. Locals occupy stable cells, calls copy arguments into independent inlined frames, recursive call graphs are rejected. Only the taken branch is evaluated; comparisons and logical results use canonical 0/1 slots. Supports while, literal repeat, break/continue, early return, short-circuit and nonrecursive same-module function calls. A common 32,768-step/call budget stops runaway loops; 128 slots and 256 static plan instructions. i32 parameters and local variables, arbitrary array/global state, and standalone selfhost big syntax remain unsupported.
+
+## R9 typed i32 alongside big
+
+Parameters, locals and return values may independently be i32 or big; the original type checker rejects mixed arithmetic. Ordinary i32 values are stored in canonical cells and processed by the compiled Trash scalar kernel using exact wrapping +, -, *, signed comparisons, / and %, six bitwise intrinsics and dynamic repeat. Division by zero and INT_MIN / -1 are explicit errors. Decimal i32 arguments may be provided as valid JS numbers or strings; big arguments remain exact decimal strings. The remaining exclusions are arrays/globals, external calls/recursive graphs, f32/f64 and standalone selfhost big grammar.
