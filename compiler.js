@@ -51,6 +51,12 @@ const BIG_BITS=4096,BIG_DIGITS=1234,BIG_VALUES=8192,BIG_OPS=32768,BIG_SLOT=516;
 const bigOps={'+':1,'-':2,'*':3,'/':4,'%':5,'==':6,'!=':7,'<':8,'>':9,'<=':10,'>=':11};
 function bigError(message,code='BIGINT_LIMIT'){return new TrashError(null,message,{code})}
 function validBig(v){const bound=1n<<BigInt(BIG_BITS);if(v<=-bound||v>=bound)throw bigError('BigInt: превышен предел '+BIG_BITS+' бит');return v}
+function writeBigSlot(slot,value){
+ let mag=value<0n?-value:value,i=0;
+ while(mag){slot.setUint8(4+i++,Number(mag&255n));mag>>=8n}
+ for(let j=i;j<512;j++)slot.setUint8(4+j,0);
+ slot.setInt32(0,value<0n?-i:i,true)
+}
 
 const f32Ops={'+':0x92,'-':0x93,'*':0x94,'/':0x95,'==':0x5b,'!=':0x5c,'<':0x5d,'>':0x5e,'<=':0x5f,'>=':0x60};
 const typedIntrinsic=new Map([['len_str',['str','i32',[0x28,2,0]]],['f64',['i32','f64',[0xb7]]],['trunc_i32',['f64','i32',[0xaa]]],['floor_f64',['f64','f64',[0x9c]]],['abs_f64',['f64','f64',[0x99]]],['round_f32',['f64','f64',[0xb6,0xbb]]],['i32_to_f32',['i32','f32',[0xb2]]],['to_f32',['f64','f32',[0xb6]]],['to_f64',['f32','f64',[0xbb]]],['trunc_i32_f32',['f32','i32',[0xa8]]],['sqrt_f32',['f32','f32',[0x91]]],['abs_f32',['f32','f32',[0x8b]]],['floor_f32',['f32','f32',[0x8e]]],['sqrt_f64',['f64','f64',[0x9f]]],['ctz_i32',['i32','i32',[0x68]]],['select_i32',[['i32','i32','i32'],'i32',[0x1b]]],['select_f32',[['f32','f32','i32'],'f32',[0x1b]]],['clamp_f32',[['f32','f32','f32'],'f32',[]]],['norm3_f32',[['f32','f32','f32','f32'],'f32',[]]]]);
@@ -292,14 +298,14 @@ function promoteGlobals(tokens){
   if(!depth&&['@','let'].includes(t.k)&&n.k==='id'&&captures.has(n.v)&&tokens[i+2]?.k!=='['){
     let j=i+2,ty='i32';
     if(tokens[j]?.k===':'){ty=tokens[j+1]?.v;j+=2}
-    if(tokens[j++]?.k!=='='||!['i32','f64','f32'].includes(ty))continueDeclaration(t);
+    if(tokens[j++]?.k!=='='||!['i32','f64','f32','big'].includes(ty))continueDeclaration(t);
     const sign=tokens[j]?.k==='-'?(j++,-1):1;
     const v=tokens[j++];
-    if(v?.k!==(ty==='i32'?'num':ty==='f32'?'float32':'float')||![';','eof'].includes(tokens[j]?.k)||
+    if(v?.k!==(ty==='i32'?'num':ty==='f32'?'float32':ty==='big'?'big':'float')||![';','eof'].includes(tokens[j]?.k)||
        (ty==='i32'&&sign*v.v>2147483647))
      throw new TrashError(n,'Глобальной переменной нужен числовой литерал');
     if(global.has(n.v))throw new TrashError(n,'Повторное объявление '+n.v);
-    global.set(n.v,{ty,value:sign*Number(v.v)});
+    global.set(n.v,{ty,value:ty==='big'?(BigInt(v.v)*BigInt(sign)).toString():sign*Number(v.v)});
     out.push(t,n,{...n,k:'['},{...n,k:'num',v:1},{...n,k:']'},{...n,k:':'},{...n,k:'id',v:ty});
     i=j-1;continue
   }
@@ -608,9 +614,9 @@ function generate(ast,genOptions={}){
  const data=[],fnIdx=new Map(ast.functions.map((f,i)=>[f.name,start+1+i]));
  deps.forEach((f,i)=>fnIdx.set(f.name,2+i));let offset=ast.cells*4;
  for(const a of ast.arrays)if(a.initial!==undefined){
-  const v=new DataView(new ArrayBuffer(a.ty==='f64'?8:4));
-  if(a.ty==='f64')v.setFloat64(0,a.initial,true);else if(a.ty==='f32')v.setFloat32(0,a.initial,true);else v.setInt32(0,a.initial,true);
-  data.push([0,0x41,...signed(a.base),0x0b,v.byteLength,...new Uint8Array(v.buffer)])
+  const v=new DataView(new ArrayBuffer(a.ty==='big'?BIG_SLOT:a.ty==='f64'?8:4));
+  if(a.ty==='big')writeBigSlot(v,validBig(BigInt(a.initial)));else if(a.ty==='f64')v.setFloat64(0,a.initial,true);else if(a.ty==='f32')v.setFloat32(0,a.initial,true);else v.setInt32(0,a.initial,true);
+  data.push([0,0x41,...signed(a.base),0x0b,...u(v.byteLength),...new Uint8Array(v.buffer)])
  }
  const strings=new Map();
  function intern(text){
@@ -1544,10 +1550,7 @@ function createBigArena(){
  }
  function storeBig(memory,base,size,index,handle){
   chargeBig();const slot=cell(memory,base,size,index),value=getBig(handle);
-  let mag=value<0n?-value:value;let i=0;
-  while(mag){slot.setUint8(4+i++,Number(mag&255n));mag>>=8n}
-  for(let j=i;j<512;j++)slot.setUint8(4+j,0);
-  slot.setInt32(0,value<0n?-i:i,true)
+  writeBigSlot(slot,value)
  }
  function argument(v,t){if(t==='big'){if(typeof v==='bigint')return putBig(v);if(typeof v!=='string'||v.length>BIG_DIGITS+1||! /^-?\d+$/.test(v)||v.replace(/^-/,'').length>BIG_DIGITS)throw bigError('BigInt: ожидается точная десятичная строка или bigint','BIGINT_ABI');return putBig(BigInt(v))}if(typeof v!=='number'||t==='i32'&&(!Number.isInteger(v)||v<-2147483648||v>2147483647))throw bigError('BigInt ABI: неверный числовой аргумент','BIGINT_ABI');return v}
  return {reset(){arena=[null];bigCount=0},argument,get:getBig,imports(memory,push){return {big_literal:p=>bigLiteral(memory,p),big_op:bigBinary,big_print:h=>{chargeBig();push(getBig(h).toString())},big_load:(b,s,i)=>loadBig(memory,b,s,i),big_store:(b,s,i,h)=>storeBig(memory,b,s,i,h),big_check:(b,s,i)=>{chargeBig();cell(memory,b,s,i);return i}}}}
