@@ -19,6 +19,7 @@ jobs:
       - run: node tests/run.cjs --ai
       - run: node tests/projects/x64-checked.cjs
       - run: node tests/projects/x64-f32.cjs
+      - run: node tests/bigint-limb-native.cjs
       - run: node tests/tests-04-f64.cjs --rust
       - run: node selfhost/parity.cjs
       - run: node selfhost/bootstrap.cjs
@@ -38,6 +39,8 @@ jobs:
         with:
           node-version: 24
       - run: node tests/native-exe.cjs
+      - run: node tests/bigint-limb-kernel.cjs
       - run: node selfhost/parity.cjs
       - run: node selfhost/f32-test.cjs
       - run: node tests/projects/x64-f32.cjs
+      - run: node tests/bigint-limb-native.cjs

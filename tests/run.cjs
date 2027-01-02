@@ -21,6 +21,7 @@ const scripts=[
  'tests/bigint-project.cjs',
  'tests/bigint-arrays.cjs',
  'tests/bigint-globals.cjs',
+ 'tests/bigint-limb-kernel.cjs',
  'tests/tests-simd-f32.cjs',
  'tests/chess-test.cjs',
  'tests/benchmarks/perf/tests-perf.cjs',

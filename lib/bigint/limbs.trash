@@ -1,0 +1,52 @@
+# Portable bounded signed-magnitude arithmetic. 256 little-endian 16-bit limbs.
+# Bank slots 0=A, 1=B, 2=result, 3=scratch, 4/5=input snapshot, 6=division remainder.
+# Each slot is 257 i32: signed limb count, followed by 256 limbs.
+# Status 0=ok/finished, 1=more mul work, 2=overflow, 3=invalid, 4=busy, 5=divide by zero.
+@bank[1799];@state[8];
+$length(s){@n=bank[s*257];?n<0{^0-n}^n}
+$signum(s){@n=bank[s*257];?n<0{^0-1}?n>0{^1}^0}
+$valid(s){@p=s*257;@n=bank[p];@i=0;@x=0;?n<0-256||n>256{^0}?n<0{n=0-n}
+ &i<256{x=bank[p+1+i];?x<0||x>65535||i>=n&&x!=0{^0}i=i+1}
+ ?n>0&&bank[p+n]==0{^0}^1}
+$clearcell(s){@p=s*257;@i=0;&i<257{bank[p+i]=0;i=i+1}^0}
+$copycell(d,s){@p=d*257;@q=s*257;@i=0;&i<257{bank[p+i]=bank[q+i];i=i+1}^0}
+$ucmp(a,b){@n=length(a);@m=length(b);@p=a*257;@q=b*257;@i=0;@x=0;@y=0;
+ ?n<m{^0-1}?n>m{^1}i=n;&i>0{x=bank[p+i];y=bank[q+i];?x<y{^0-1}?x>y{^1}i=i-1}^0}
+$compare(){@sa=signum(0);@sb=signum(1);?!valid(0)||!valid(1){^2}?sa<sb{^0-1}?sa>sb{^1}^ucmp(0,1)*sa}
+$finish(s){@i=256;@p=771;&i>0&&bank[p+i]==0{i=i-1}bank[p]=s*i;copycell(2,3);^0}
+$combine(sub){@sa=0;@sb=0;@cmp=0;@a=0;@b=257;@i=1;@x=0;@carry=0;@n=0;
+ ?state[0]!=0{^4}?!valid(0)||!valid(1){^3}sa=signum(0);sb=signum(1);?sub{sb=0-sb}clearcell(3);
+ ?sa==sb||sa==0||sb==0{
+  &i<=256{x=bank[a+i]+bank[b+i]+carry;bank[771+i]=band(x,65535);carry=ushr(x,16);i=i+1}
+  ?carry!=0{^2}?sa==0{sa=sb}^finish(sa)
+ }
+ cmp=ucmp(0,1);?cmp==0{^finish(0)}?cmp<0{a=257;b=0;sa=sb}
+ &i<=256{x=bank[a+i]-bank[b+i]-carry;carry=x<0;bank[771+i]=band(x,65535);i=i+1}
+ ^finish(sa)}
+$mulstart(){@n=0;@m=0;@s=0;?state[0]!=0{^4}?!valid(0)||!valid(1){^3}
+ n=length(0);m=length(1);s=signum(0)*signum(1);clearcell(3);?s==0{^finish(0)}
+ ?n+m-1>256{^2}copycell(4,0);copycell(5,1);state[0]=1;state[1]=0;state[2]=n;state[3]=m;state[4]=s;^1}
+$mulstep(){@i=state[1];@j=0;@n=state[2];@m=state[3];@p=0;@x=0;@carry=0;@u=0;
+ ?state[0]!=1{^3}u=bank[1029+i];
+ &j<m{p=i+j+1;?p>256{state[0]=0;^2}x=u*bank[1286+j]+bank[771+p]+carry;bank[771+p]=band(x,65535);carry=ushr(x,16);j=j+1}
+ p=i+m+1;?carry!=0{?p>256{state[0]=0;^2}bank[771+p]=carry}
+ i=i+1;state[1]=i;?i<n{^1}state[0]=0;^finish(state[4])}
+$cancel(){state[0]=0;^0}
+# Restoring division processes four high-to-low bits per call. Carry is the
+# extra 4097th bit during shift; subtraction removes it before the next bit.
+$divstart(rem){@n=0;@m=0;@s=0;?state[0]!=0{^4}?!valid(0)||!valid(1)||rem<0||rem>1{^3}
+ n=length(0);m=length(1);?m==0{^5}clearcell(3);clearcell(6);?n==0{^finish(0)}copycell(4,0);copycell(5,1);
+ state[0]=2;state[1]=n*16-1;state[4]=signum(0)*signum(1);state[5]=signum(0);state[6]=rem;^1}
+$divstep(){@bit=state[1];@chunk=0;@i=0;@x=0;@carry=0;@borrow=0;@cmp=0;@q=0;
+ ?state[0]!=2{^3}
+ &chunk<4&&bit>=0{
+  carry=band(ushr(bank[1029+bit/16],band(bit,15)),1);i=1;
+  &i<=256{x=bank[1542+i]*2+carry;bank[1542+i]=band(x,65535);carry=ushr(x,16);i=i+1}
+  cmp=0;?carry{cmp=1}:{i=256;&i>0&&cmp==0{?bank[1542+i]>bank[1285+i]{cmp=1}?bank[1542+i]<bank[1285+i]{cmp=0-1}i=i-1}}
+  ?cmp>=0{
+   borrow=0;i=1;&i<=256{x=bank[1542+i]-bank[1285+i]-borrow;borrow=x<0;bank[1542+i]=band(x,65535);i=i+1}
+   q=771+1+bit/16;bank[q]=bor(bank[q],shl(1,band(bit,15)))
+  }
+  bit=bit-1;chunk=chunk+1
+ }
+ state[1]=bit;?bit>=0{^1}state[0]=0;?state[6]{copycell(3,6);^finish(state[5])}^finish(state[4])}
