@@ -59,3 +59,4 @@ jobs:
       - run: node tests/bigint-portable-i32.cjs
       - run: node tests/bigint-portable-arrays.cjs
       - run: node tests/bigint-portable-session.cjs
+      - run: node tests/bigint-native-exe.cjs

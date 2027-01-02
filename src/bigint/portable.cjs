@@ -166,6 +166,43 @@ function native(p,dir,format=process.platform==='win32'?'coff':'elf'){
   if(format==='coff'&&!win){fs.writeFileSync(cf+'.coff',r.bytes);exec('objcopy',['-I','pe-x86-64','-O','elf64-x86-64',cf+'.coff',cf])}else fs.writeFileSync(cf,r.bytes);
   objs.push(cf);decl.push('extern int32_t '+(format==='coff'&&!win?'__attribute__((ms_abi)) ':'')+sym+'(int32_t*,uint32_t,uint32_t);');dispatch.push('case '+i+':return '+sym+'(s,'+r.layout.words+',50000);')
  }
+ const preset=Array.from(prepareInput(p,Array(p.arity).fill('0')).entries()).filter(([,v])=>v!==0);
+ const decimalDriver=String.raw`
+static int decimal_in(const char *v,int32_t *a,int i32){
+ int neg=0,n=0,j=0;uint32_t carry,x;size_t len;
+ if(*v=='-'){neg=1;v++;}len=strlen(v);
+ if(!len||len>1234)return 9;
+ memset(a,0,257*sizeof(*a));
+ for(size_t k=0;k<len;k++){
+  if(v[k]<'0'||v[k]>'9')return 9;
+  carry=(uint32_t)(v[k]-'0');
+  for(j=1;j<=n;j++){x=(uint32_t)a[j]*10+carry;a[j]=(int32_t)(x&65535u);carry=x>>16;}
+  if(carry){if(n==256)return 2;a[++n]=(int32_t)carry;}
+ }
+ if(i32){
+  if(n>2)return 9;
+  x=(uint32_t)a[1]|((uint32_t)a[2]<<16);
+  if(x>(neg?2147483648u:2147483647u))return 9;
+ }
+ a[0]=neg?-n:n;return 0;
+}
+static void decimal_out(const int32_t *a){
+ int n=a[0]<0?-a[0]:a[0],count=0;uint32_t x[256],chunks[310],carry,v;
+ if(a[0]<0)putchar('-');
+ if(!n){putchar('0');return;}
+ for(int j=0;j<n;j++)x[j]=(uint32_t)a[j+1];
+ while(n){
+  carry=0;
+  for(int j=n-1;j>=0;j--){v=carry*65536u+x[j];x[j]=v/10000u;carry=v%10000u;}
+  chunks[count++]=carry;while(n&&x[n-1]==0)n--;
+ }
+ printf("%u",(unsigned)chunks[--count]);while(count)printf("%04u",(unsigned)chunks[--count]);
+}
+static int decimal_error(int st){
+ const char *code=st==2?"BIGINT_LIMIT":st==5?"BIGINT_DIV_ZERO":st==6?"DIV_ZERO":st==7?"DIV_OVERFLOW":st==8?"BIGINT_BOUNDS":st==9?"BIGINT_ABI":"BIGINT_HANDLE";
+ printf("{\"error\":\"%s\",\"code\":\"%s\"}\n",code,code);return 1;
+}
+`;
  const C=`#include <stdint.h>
 #include <stdio.h>
 #include <string.h>
@@ -177,12 +214,22 @@ ${decl.join('\n')}
 static int budget=${MAXCALLS};
 static int call(int f,int32_t*s,int a,int b){if(--budget<0)return 2;s[2]=a;s[3]=b;switch(f){${dispatch.join('\n')}default:return 1;}}
 static const int plan[][4]={${p.plan.length?p.plan.map(s=>'{'+[s.op,s.a,s.b,s.out].join(',')+'}').join(','):'{0,0,0,0}'}};
-int main(void){
+${decimalDriver}
+static const int32_t preset[][2]={${preset.length?preset.map(([i,v])=>'{'+i+','+v+'}').join(','):'{0,0}'}};
+static const int param_i32[]={${p.paramTypes.length?p.paramTypes.map(t=>t==='i32'?1:0).join(','):'0'}};
+int main(int argc,char **argv){
+int textmode=argc>1;
 #ifdef _WIN32
-_setmode(_fileno(stdin),_O_BINARY);_setmode(_fileno(stdout),_O_BINARY);
+if(!textmode){_setmode(_fileno(stdin),_O_BINARY);_setmode(_fileno(stdout),_O_BINARY);}
 #endif
 int32_t input[${p.slots*SLOT}],mem[${max+2}],*s=mem+1,out[258]={0};int st=0,op,v,it;
-if(fread(input,sizeof(input),1,stdin)!=1)return 2;memset(mem,0,sizeof(mem));mem[0]=mem[${max+1}]=0x12345678;memcpy(s+18+${BASE},input,sizeof(input));
+if(textmode){
+ if(strcmp(argv[1],"--decimal")||argc!=${p.arity}+2)return decimal_error(9);
+ memset(input,0,sizeof(input));
+ for(int i=0;i<${preset.length};i++)input[preset[i][0]]=preset[i][1];
+ for(int i=0;i<${p.arity};i++){st=decimal_in(argv[i+2],input+i*257,param_i32[i]);if(st)return decimal_error(st);}
+}else if(fread(input,sizeof(input),1,stdin)!=1)return 2;
+memset(mem,0,sizeof(mem));mem[0]=mem[${max+1}]=0x12345678;memcpy(s+18+${BASE},input,sizeof(input));
 for(int ip=0;ip<${p.plan.length};){
  int i=ip++;op=plan[i][0];if(--budget<0){st=2;break;}
  if(op==11){if(call(8,s,plan[i][1],plan[i][3])||s[0]){st=3;break;}continue;}
@@ -201,6 +248,10 @@ for(int ip=0;ip<${p.plan.length};){
 if(budget<0)st=2;
 if(mem[0]!=0x12345678||mem[${max+1}]!=0x12345678)return 7;
 if(!st)memcpy(out+1,s+18+${BASE}+${p.result*SLOT},257*4);
+if(textmode){
+ if(st)return decimal_error(st);
+ printf("{\\"value\\":${p.resultType==='big'?'\\"':''}");decimal_out(out+1);printf("${p.resultType==='big'?'\\"':''},\\"valueType\\":\\"${p.resultType}\\"}\\n");return 0;
+}
 out[0]=st;if(fwrite(out,sizeof(out),1,stdout)!=1)return 4;if(${p.persistCount}>0&&fwrite(s+18+${BASE+p.persistBase*SLOT},4,${p.persistCount*SLOT},stdout)!=${p.persistCount*SLOT})return 5;return 0;}`;
  const cf=path.join(dir,'driver.c'),exe=path.join(dir,'portable-big'+(win?'.exe':''));fs.writeFileSync(cf,C);
  if(win){const {cc,env}=getWindowsToolchain();exec(cc,['/nologo','/O2','/MT',cf,...objs,'/Fe:'+exe],{cwd:dir,env})}
@@ -217,11 +268,15 @@ out[0]=st;if(fwrite(out,sizeof(out),1,stdout)!=1)return 4;if(${p.persistCount}>0
 }
 module.exports={lower,wasm,native,fromDecimal,toDecimal};
 if(require.main===module)(async()=>{
- const [, ,file,fn,backend,...args]=process.argv;if(!file||!fn||!backend)fail('Usage: node src/bigint/portable.cjs source.trash fn js|selfhost|native [decimal arguments | --stdio]');
+ const [, ,file,fn,backend,...args]=process.argv;if(!file||!fn||!backend)fail('Usage: node src/bigint/portable.cjs source.trash fn js|selfhost|native [decimal arguments | --stdio | --build-exe output]');
  const p=lower(fs.readFileSync(file,'utf8'),fn);let dir;
  try{
   let built;if(backend==='native'){dir=fs.mkdtempSync(path.join(os.tmpdir(),'trash-portable-big-'));built=native(p,dir)}else built=await wasm(p,backend);
-  if(args.length===1&&args[0]==='--stdio'){
+  if(args.length===2&&args[0]==='--build-exe'){
+   if(backend!=='native')fail('--build-exe requires native backend');
+   const target=path.resolve(args[1]);fs.copyFileSync(built.exe,target,fs.constants.COPYFILE_EXCL);if(process.platform!=='win32')fs.chmodSync(target,0o755);
+   console.log(JSON.stringify({executable:target,entry:fn,arity:p.arity,valueType:p.resultType,argumentMode:'--decimal'}));
+  }else if(args.length===1&&args[0]==='--stdio'){
    const session=built.session(),rl=require('node:readline').createInterface({input:process.stdin,crlfDelay:Infinity});
    for await(const line of rl){try{const q=JSON.parse(line);if(q&&q.op==='reset'){session.reset();console.log(JSON.stringify({ok:true,reset:true}))}else{if(!q||!Array.isArray(q.args))fail('Expected JSON args array','BIGINT_ABI');console.log(JSON.stringify(await session.call(q.args)))}}catch(e){console.log(JSON.stringify({error:e.message,code:e.code}))}}
   }else console.log(JSON.stringify(await built.call(args)));
