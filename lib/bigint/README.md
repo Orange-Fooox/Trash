@@ -20,3 +20,7 @@ The typed front end emits bounded control-transfer instructions alongside kernel
 ## R9 typed i32 alongside big
 
 Parameters, locals and return values may independently be i32 or big; the original type checker rejects mixed arithmetic. Ordinary i32 values are stored in canonical cells and processed by the compiled Trash scalar kernel using exact wrapping +, -, *, signed comparisons, / and %, six bitwise intrinsics and dynamic repeat. Division by zero and INT_MIN / -1 are explicit errors. Decimal i32 arguments may be provided as valid JS numbers or strings; big arguments remain exact decimal strings. The remaining exclusions are arrays/globals, external calls/recursive graphs, f32/f64 and standalone selfhost big grammar.
+
+## R10 arrays and captured globals
+
+Fixed i32/big arrays and statically initialized captured globals are laid out in canonical slots. Dynamic indexing uses compiled bounds-check, load and store operations; compound updates snapshot the index and old value before evaluating their RHS. Functions share the same memory throughout one invocation, including nested calls. One-shot portable calls always start from a fresh instance or native process; persistence between independent calls is not claimed. Total storage remains bounded to 128 slots, including variables, constants, arrays and temporaries. Raw slices/bulk memory instructions, f32/f64 and external/recursive calls remain unsupported on this separate path.

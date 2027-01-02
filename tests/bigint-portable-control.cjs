@@ -21,7 +21,7 @@ const dir=fs.mkdtempSync(path.join(os.tmpdir(),'trash-big-control-'));
   for(const fmt of process.platform==='win32'?['coff']:['elf','coff']){const d=path.join(dir,i+'-'+fmt);fs.mkdirSync(d);bs.push(P.native(p,d,fmt))}
   for(const pair of pairs){const args=pair.map(String),r=ref.call('f',...args),want={value:r.value,valueType:r.valueType??'i32'};for(const b of bs){assert.deepEqual(await b.call(args),want,src+' '+args);checks++}}
  }
- const bad=['$f(a:big):big{^f(a)}','$g(a:big):big{^f(a)}$f(a:big):big{^g(a)}','@x[2]:big;$f(a:big):big{^a}',' $f(a:big):big{?a>0n{@v:big=1n;^v}^a}'];
+ const bad=['$f(a:big):big{^f(a)}','$g(a:big):big{^f(a)}$f(a:big):big{^g(a)}','@x[2]:f64;$f(a:big):big{^a}',' $f(a:big):big{?a>0n{@v:big=1n;^v}^a}'];
  for(const src of bad)assert.throws(()=>P.lower(src,'f'),e=>e.code==='BIGINT_PORTABLE_UNSUPPORTED'||/Объявляй переменные/.test(e.message));
  const inf=P.lower('$f(a:big):big{&1{a+=1n}^a}','f');for(const mode of ['js','selfhost'])await assert.rejects((await P.wasm(inf,mode)).call(['0']),e=>e.code==='BIGINT_LIMIT');
  const d=path.join(dir,'limit');fs.mkdirSync(d);assert.throws(()=>P.native(inf,d).call(['0']),e=>e.code==='BIGINT_LIMIT');

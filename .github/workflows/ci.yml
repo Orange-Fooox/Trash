@@ -47,3 +47,4 @@ jobs:
       - run: node tests/bigint-portable.cjs
       - run: node tests/bigint-portable-control.cjs
       - run: node tests/bigint-portable-i32.cjs
+      - run: node tests/bigint-portable-arrays.cjs

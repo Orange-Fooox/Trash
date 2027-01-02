@@ -29,10 +29,11 @@ function toDecimal(a){
 const OPS={'+':0,'-':1,'*':2,'/':3,'%':4,'==':5,'!=':6,'<':7,'>':8,'<=':9,'>=':10};
 function lower(source,name){
  const ast=T.parse(source),root=ast.functions.find(x=>x.name===name),funcs=new Map(ast.functions.map(f=>[f.name,f]));
- if(!root||ast.run.body.length||ast.arrays.length)fail('Portable BigInt requires typed scalar functions without globals/arrays');
- let slots=0;const constants=new Map(),plan=[],active=new Set();
+ if(!root||ast.run.body.length||ast.arrays.some(a=>!['i32','big'].includes(a.ty)))fail('Portable BigInt requires typed functions and i32/big arrays');
+ let slots=0;const constants=new Map(),plan=[],active=new Set(),arrays=new Map(),initializers=[];
  function alloc(){if(slots>=MAXSLOTS)fail('Portable slot limit','BIGINT_LIMIT');return slots++}
  const initial=Array.from({length:root.params.length},alloc);
+ for(const a of ast.arrays){if(!Number.isInteger(a.size)||a.size<1||a.size>=MAXSLOTS||slots+a.size>MAXSLOTS)fail('Portable array slot limit','BIGINT_LIMIT');let base=slots;slots+=a.size;arrays.set(a.name,{base,size:a.size,ty:a.ty});if(a.initial!==undefined)initializers.push([String(a.initial),base])}
  function constant(v){let key=v==='-0'?'0':v;if(!constants.has(key))constants.set(key,alloc());return constants.get(key)}
  function emit(op,a=0,b=0,out=0){if(plan.length>=MAXOPS)fail('Portable operation limit','BIGINT_LIMIT');plan.push({op,a,b,out});return plan.length-1}
  const move=(a,out)=>emit(11,a,0,out);
@@ -42,9 +43,11 @@ function lower(source,name){
   active.add(f.name);
   const local=new Map(),returns=[],out=alloc();
   for(let i=0;i<f.params.length;i++){let dest=alloc();local.set(i,dest);move(args[i],dest)}
+  function address(x){let a=arrays.get(x.name);if(!a)fail('Unknown portable array');let i=expr(x.i),out=alloc();emit(40,i,a.base*MAXSLOTS+a.size,out);return out}
   function expr(x){
    if(x.k==='v'){if(!local.has(x.idx))fail('Uninitialized local');return local.get(x.idx)}
    if(x.k==='big'||x.k==='n')return constant(String(x.v));
+   if(x.k==='arr'){let at=address(x),out=alloc();emit(41,at,0,out);return out}
    if(x.k==='call'){const bit=['band','bor','bxor','shl','shr','ushr'].indexOf(x.name);if(bit>=0){let a=expr(x.a[0]),b=expr(x.a[1]),out=alloc();emit(31+bit,a,b,out);return out}return lowerFunction(funcs.get(x.name),x.a.map(expr))}
    let op,a,b;
    if(x.k==='un'&&x.op==='-'&&['big','i32'].includes(x.ty)){op=x.ty==='i32'?21:1;a=constant('0');b=expr(x.x)}
@@ -68,6 +71,7 @@ function lower(source,name){
      if(depth)fail('Declare portable local variables before control flow');
      let v=expr(q.x),dest=alloc();local.set(q.idx,dest);move(v,dest)
     }else if(q.k==='set'){if(!local.has(q.idx))fail('Uninitialized assignment');move(expr(q.x),local.get(q.idx))}
+    else if(q.k==='astore'){let at=address(q),old;if(q.op){old=alloc();emit(41,at,0,old)}let value=expr(q.x);if(q.op){if(!Object.hasOwn(OPS,q.op)||OPS[q.op]>4)fail('Unsupported compound store');let dst=alloc();emit(OPS[q.op]+(q.element==='i32'?20:0),old,value,dst);value=dst}emit(42,at,value,0)}
     else if(q.k==='ret'){move(expr(q.x),out);returns.push(emit(13))}
     else if(q.k==='drop'){expr(q.x)}
     else if(q.k==='if'){
@@ -104,17 +108,21 @@ function lower(source,name){
  '$boolsave(s,v){@i=0;&i<257{vals[s*257+i]=0;i=i+1}?v{vals[s*257]=1;vals[s*257+1]=1}^0}\n'+
  '$readi(p){@v=bor(bank[p+1],shl(bank[p+2],16));?bank[p]<0{^0-v}^v}\n'+
  '$writei(s,v){@i=0;@x=v;@sign=1;@n=0;?v<0{x=0-v;sign=0-1}&i<257{vals[s*257+i]=0;i=i+1}?x==0{^0}vals[s*257+1]=band(x,65535);vals[s*257+2]=ushr(x,16);n=1;?vals[s*257+2]!=0{n=2}vals[s*257]=sign*n;^0}\n'+
+ '$readslot(s){@p=s*257;@v=bor(vals[p+1],shl(vals[p+2],16));?vals[p]<0{^0-v}^v}\n'+
+ '$checkaddr(idx,encoded){@i=readslot(idx);@base=encoded/128;@n=encoded%128;?i<0||i>=n{^0-1}^base+i}\n'+
+ '$arrload(a,d){@p=readslot(a);?p<0||p>='+Math.max(1,slots)+'{^8}^slotmove(p,d)}\n'+
+ '$arrstore(a,v){@p=readslot(a);?p<0||p>='+Math.max(1,slots)+'{^8}^slotmove(v,p)}\n'+
  '$scalarop(op,s){@a=readi(0);@b=readi(257);@v=0;?op==20{v=a+b}?op==21{v=a-b}?op==22{v=a*b}?op==23||op==24{?b==0{^6}?a==-2147483648&&b==-1{?op==23{^7}v=0}:{?op==23{v=a/b}:{v=a%b}}}?op==25{v=a==b}?op==26{v=a!=b}?op==27{v=a<b}?op==28{v=a>b}?op==29{v=a<=b}?op==30{v=a>=b}?op==31{v=band(a,b)}?op==32{v=bor(a,b)}?op==33{v=bxor(a,b)}?op==34{v=shl(a,b)}?op==35{v=shr(a,b)}?op==36{v=ushr(a,b)}^writei(s,v)}\n';
- return {source:lowered,slots:Math.max(1,slots),constants:[...constants],arity:root.params.length,paramTypes:root.localTypes.slice(0,root.params.length),result,resultType:root.retType,plan}
+ return {source:lowered,slots:Math.max(1,slots),constants:[...constants],initializers,arity:root.params.length,paramTypes:root.localTypes.slice(0,root.params.length),result,resultType:root.retType,plan}
 }
 function prepareInput(p,args){
  if(!Array.isArray(args)||args.length!==p.arity)fail('Invalid argument count','BIGINT_ABI');
  const words=new Int32Array(p.slots*SLOT);
  for(let i=0;i<args.length;i++){let arg=args[i];if(p.paramTypes[i]==='i32'){if(typeof arg==='number')arg=String(arg);if(typeof arg!=='string'||! /^-?\d+$/.test(arg)||!Number.isInteger(Number(arg))||Number(arg)<-2147483648||Number(arg)>2147483647)fail('Expected signed i32 argument','BIGINT_ABI');arg=String(Number(arg))}words.set(fromDecimal(arg),i*SLOT)}
- for(const [v,s] of p.constants)words.set(fromDecimal(v),s*SLOT);
+ for(const [v,s] of [...p.constants,...p.initializers])words.set(fromDecimal(v),s*SLOT);
  return words
 }
-function status(s){if(s===2)fail('BigInt overflow','BIGINT_LIMIT');if(s===5)fail('BigInt division by zero','BIGINT_DIV_ZERO');if(s===6)fail('i32 division by zero','DIV_ZERO');if(s===7)fail('i32 division overflow','DIV_OVERFLOW');if(s!==0)fail('Portable kernel status '+s,'BIGINT_HANDLE')}
+function status(s){if(s===2)fail('BigInt overflow','BIGINT_LIMIT');if(s===5)fail('BigInt division by zero','BIGINT_DIV_ZERO');if(s===6)fail('i32 division by zero','DIV_ZERO');if(s===7)fail('i32 division overflow','DIV_OVERFLOW');if(s===8)fail('Array index out of bounds','BIGINT_BOUNDS');if(s!==0)fail('Portable kernel status '+s,'BIGINT_HANDLE')}
 async function wasm(p,backend='js'){
  let bytes;
  if(backend==='js')bytes=T.compile(p.source).bytes;
@@ -130,6 +138,9 @@ async function wasm(p,backend='js'){
    if(s.op===12){if(!call('truth',s.a))ip=s.out;continue}
    if(s.op===13){ip=s.out;continue}
    if(s.op===14)fail('Portable function fell through','BIGINT_HANDLE');
+   if(s.op===40){let at=call('checkaddr',s.a,s.b);if(at<0)status(8);status(call('writei',s.out,at));continue}
+   if(s.op===41){status(call('arrload',s.a,s.out));continue}
+   if(s.op===42){status(call('arrstore',s.a,s.b));continue}
    status(call('prepare',s.a,s.b));
    if(s.op>=20){status(call('scalarop',s.op,s.out));continue}
    if(s.op>=5){let v=call('relation',s.op);status(call('boolsave',s.out,v));continue}
@@ -142,7 +153,7 @@ async function wasm(p,backend='js'){
  }}
 }
 function native(p,dir,format=process.platform==='win32'?'coff':'elf'){
- const win=process.platform==='win32';if(win&&format!=='coff')fail('Windows requires COFF');const names=['prepare','save','relation','combine','mulstart','mulstep','divstart','divstep','slotmove','truth','boolsave','scalarop'],decl=[],objs=[],dispatch=[];let max=0;
+ const win=process.platform==='win32';if(win&&format!=='coff')fail('Windows requires COFF');const names=['prepare','save','relation','combine','mulstart','mulstep','divstart','divstep','slotmove','truth','boolsave','scalarop','checkaddr','writei','arrload','arrstore'],decl=[],objs=[],dispatch=[];let max=0;
  for(const [i,name] of names.entries()){
   const sym='trash_big_'+name,cf=path.join(dir,sym+(win?'.obj':'.o'));let r=compileCheckedObject(p.source,name,format,sym);max=Math.max(max,r.layout.words);
   if(r.layout.cells!==BASE+p.slots*SLOT)fail('Portable memory layout mismatch');
@@ -172,6 +183,8 @@ for(int ip=0;ip<${p.plan.length};){
  if(op==12){if(call(9,s,plan[i][1],0)){st=3;break;}if(!s[0])ip=plan[i][3];continue;}
  if(op==13){ip=plan[i][3];continue;}
  if(op==14){st=3;break;}
+ if(op==40){if(call(12,s,plan[i][1],plan[i][2])){st=3;break;}v=s[0];if(v<0){st=8;break;}if(call(13,s,plan[i][3],v)||s[0]){st=3;break;}continue;}
+ if(op==41||op==42){if(call(op==41?14:15,s,plan[i][1],op==41?plan[i][3]:plan[i][2])){st=3;break;}if(s[0]){st=s[0];break;}continue;}
  if(call(0,s,plan[i][1],plan[i][2])||s[0]){st=3;break;}
  if(op>=20){if(call(11,s,op,plan[i][3])){st=3;break;}if(s[0]){st=s[0];break;}continue;}
  if(op>=5){if(call(2,s,op,0)){st=3;break;}v=s[0];if(call(10,s,plan[i][3],v)||s[0]){st=3;break;}continue;}
