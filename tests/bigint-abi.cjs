@@ -7,7 +7,7 @@ assert.deepEqual(rt.call('indirect').output,['27021597764222985']);
 for(const args of [[9007199254740993,1n],['1e20','1'],['1.5','2'],[' 1','2'],['+'+'1','2'],['9'.repeat(1235),'2'],['2']])assert.throws(()=>rt.call('add',...args),/BigInt/);
 assert.throws(()=>rt.call('div','10','0'),e=>e.details?.code==='BIGINT_DIV_ZERO');assert.equal(rt.call('add','1','2').value,'3');}}
 assert.throws(()=>T.compile('$f(a:big,s:str):big{^a}'),/BigInt ABI/);
-assert.throws(()=>T.compile('$f(a:big):big{^a}',{project:true}),/BigInt/);
+assert.throws(()=>T.compile('$f(a:big):big{^a}',{project:true,memoryGroup:"unsafe"}),/BigInt/);
 const cli=await request({action:'run',source:'$add(x:big,y:big):big{^x+y}',calls:[{name:'add',args:['9007199254740993','2']}]});assert.equal(cli.calls[0].value,'9007199254740995');assert.equal(cli.calls[0].valueType,'big');assert(JSON.stringify(cli).includes('"value":"9007199254740995"'));await assert.rejects(request({action:'run',source:'$f(a:big):big{^a}',calls:[{name:'f',args:[123]}]}));
 const msgs=[{jsonrpc:'2.0',id:1,method:'initialize',params:{protocolVersion:'2025-06-18'}},{jsonrpc:'2.0',id:2,method:'tools/call',params:{name:'trash_run',arguments:{source:'$f(x:big):big{^x+1n}',calls:[{name:'f',args:['9007199254740993']}]}}}];let out=cp.execFileSync(process.execPath,[path.join(__dirname,'../trash-mcp.cjs')],{input:msgs.map(JSON.stringify).join('\n')+'\n'}).toString().trim().split('\n').map(JSON.parse);assert.equal(JSON.parse(out[1].result.content[0].text).calls[0].value,'9007199254740994');
 const noMeta=T.compile('>1;>1.5').bytes;assert.equal(WebAssembly.Module.customSections(new WebAssembly.Module(noMeta),'trash.bigint.v1').length,0);

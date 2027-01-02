@@ -130,6 +130,7 @@ class Project{
   publish(index,JSON.stringify({sum:digest(JSON.stringify(data)),data})+'\n');
   return result
  }
+ entryArguments(args){const [module,fn]=target(this.#spec.entry),sig=this.#item(module).functions.get(fn);return args.map((x,i)=>sig.params[i]==='big'?x:Number(x))}
  get size(){return this.#items.size}
  load(file){const {spec,sources}=read(file);return this.build(spec,sources)}
  build(spec,sources){
@@ -375,6 +376,6 @@ if(require.main===module){
      }
     }finally{counter?.close()}
    })().catch(e=>{print({error:e.message});process.exitCode=1})
-  }else print({...report,...project.runtime().call(undefined,...process.argv.slice(3).map(Number))})
+  }else print({...report,...project.runtime().call(undefined,...project.entryArguments(process.argv.slice(3)))})
  }catch(e){print({error:e.message,line:e.line,column:e.column,...(e.code?.startsWith('PACKAGE_')?{code:e.code}:{})});process.exitCode=1}
 }

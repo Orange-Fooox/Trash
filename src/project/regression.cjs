@@ -13,6 +13,7 @@ function fields(obj, keys) {
 // JSON normally loses -0. Keep the sign on disk and use named values for
 // nonfinite results. Arguments must still be finite (the project runtime ABI).
 const json = obj => JSON.stringify(obj, (_, v) => Object.is(v, -0) ? JSON.rawJSON('-0') : v);
+const isBigDecimal=x=>typeof x==='string'&&x.length<=1235&&/^-?\d+$/.test(x)&&x.replace(/^-/,"").length<=1234;
 const number = n => Number.isFinite(n) ? n : String(n);
 const id = test => createHash('sha256').update(json(test)).digest('hex');
 function normalize(raw) {
@@ -24,10 +25,10 @@ function normalize(raw) {
     fields(call, ['fn','args','expect','output']);
     const {fn,args = [],expect,output} = call;
     ensure(typeof fn === 'string' && /^[^.]+\.[^.]+$/u.test(fn), 'Expected module.function');
-    ensure(Array.isArray(args) && args.every(Number.isFinite), 'Invalid arguments');
+    ensure(Array.isArray(args) && args.every(x=>Number.isFinite(x)||isBigDecimal(x)), 'Invalid arguments');
     const item = {fn, args:[...args]};
     if (Object.hasOwn(call,'expect')) {
-      ensure(Number.isFinite(expect) || ['NaN','Infinity','-Infinity'].includes(expect), 'Invalid expectation');
+      ensure(Number.isFinite(expect) || isBigDecimal(expect) || ['NaN','Infinity','-Infinity'].includes(expect), 'Invalid expectation');
       item.expect = expect;
     }
     if (Object.hasOwn(call,'output')) {

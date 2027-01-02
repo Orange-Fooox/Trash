@@ -481,8 +481,9 @@ function parse(src,links=[],overrides){
      arrays.has(name)||external.has(name)||reservedFn(name)||
      reductions.has(name))
    throw new TrashError(null,'Некорректный или повторный импорт: '+name);
-  if(!Array.isArray(params)||params.length>16||[...params,result].some(t=>t!=='i32'&&!isFloat(t)))
+  if(!Array.isArray(params)||params.length>16||[...params,result].some(t=>t!=='i32'&&t!=='big'&&!isFloat(t)))
    throw new TrashError(null,'Некорректная сигнатура: '+name);
+  if(params.includes('big')||result==='big'){extended=true;bigUsed=true}
   external.set(name,{name,params,localTypes:params,retType:result})
  }
 
@@ -595,7 +596,7 @@ function locate(err,bytes,limit,modules){
  return err
 }
 function generate(ast,genOptions={}){
- if(ast.hasBig&&genOptions.project)throw new TrashError(null,'BigInt v1: проектное связывание пока не поддерживается',{code:'BIGINT_ABI'});
+ if(ast.hasBig&&genOptions.memoryGroup)throw new TrashError(null,'BigInt: общая линейная память модулей пока не поддерживается',{code:'BIGINT_ABI'});
  const options=genOptions,wt=t=>t==='f64'?0x7c:t==='f32'?0x7d:0x7f;
  const imported=!!options.memoryGroup, pagesForData=Math.max(1,Math.ceil(ast.cells*4/65536));
  if(imported&&!options.project)throw Error('Memory groups require a linked project');
@@ -1507,18 +1508,23 @@ function verifyPack(s,options={}){
  try{p=compile(r.compact,options)}catch(e){if(!['LIMIT_SOURCE','LIMIT_TOKENS','LIMIT_FUNCTIONS'].includes(e.details?.code))throw e;r.compact=s;return r}
  if(!same(r.bytes,p.bytes))throw Error('Сжатие изменило бинарник');return r
 }
-async function createRuntime(bytes,options={}){
- let instance,output=[],steps=0,siz=0,max=Math.max(1,Math.min(50000,Math.floor(Number(options.maxSteps)||50000)));
- function push(s){s=Object.is(s,-0)?'-0':String(s);siz+=s.length;if(output.length>=3000||siz>65536)throw Error('Лимит вывода');output.push(s)}
+function createBigArena(){
  // The arena is per exported call. No handles survive a call, since v1
  // forbids BigInt globals and arrays. Export wrappers marshal exact values.
  let arena=[null],bigCount=0;
  function chargeBig(){if(++bigCount>BIG_OPS)throw bigError('BigInt: превышен бюджет операций')}
  function putBig(v){validBig(v);if(arena.length>BIG_VALUES)throw bigError('BigInt: превышен бюджет значений');arena.push(v);return arena.length-1}
  function getBig(h){if(!Number.isInteger(h)||h<1||h>=arena.length)throw bigError('BigInt: недопустимый дескриптор','BIGINT_HANDLE');return arena[h]}
- function bigLiteral(p){chargeBig();const mem=instance.exports.memory.buffer;if(!Number.isInteger(p)||p<0||p>mem.byteLength-4)throw bigError('BigInt: недопустимый адрес','BIGINT_HANDLE');const n=new DataView(mem).getUint32(p,true);if(n<1||n>BIG_DIGITS||p+4+n>mem.byteLength)throw bigError('BigInt: недопустимый литерал','BIGINT_LIMIT');const value=dec.decode(new Uint8Array(mem,p+4,n));if(!/^\d+$/.test(value))throw bigError('BigInt: неверные цифры','BIGINT_HANDLE');return putBig(BigInt(value))}
+ function bigLiteral(memory,p){chargeBig();const mem=memory();if(!Number.isInteger(p)||p<0||p>mem.byteLength-4)throw bigError('BigInt: недопустимый адрес','BIGINT_HANDLE');const n=new DataView(mem).getUint32(p,true);if(n<1||n>BIG_DIGITS||p+4+n>mem.byteLength)throw bigError('BigInt: недопустимый литерал','BIGINT_LIMIT');const value=dec.decode(new Uint8Array(mem,p+4,n));if(!/^\d+$/.test(value))throw bigError('BigInt: неверные цифры','BIGINT_HANDLE');return putBig(BigInt(value))}
  function bigBinary(op,a,b){chargeBig();const x=getBig(a);if(op===0)return putBig(-x);const y=getBig(b);switch(op){case 1:return putBig(x+y);case 2:return putBig(x-y);case 3:return putBig(x*y);case 4:case 5:if(y===0n)throw bigError('Деление BigInt на ноль','BIGINT_DIV_ZERO');return putBig(op===4?x/y:x%y);case 6:return +(x===y);case 7:return +(x!==y);case 8:return +(x<y);case 9:return +(x>y);case 10:return +(x<=y);case 11:return +(x>=y);default:throw bigError('BigInt: недопустимая операция','BIGINT_HANDLE')}}
- const inst=await WebAssembly.instantiate(bytes,{trash:{number:push,number_f64:push,big_literal:bigLiteral,big_op:bigBinary,big_print:h=>{chargeBig();push(getBig(h).toString())},text:(p,n)=>{if(p<0||n<0||p+n>instance.exports.memory.buffer.byteLength||n>65536)throw Error('Невалидная строка');push(dec.decode(new Uint8Array(instance.exports.memory.buffer,p,n)))},tick:()=>{if(++steps>max)throw Error('Лимит шагов: '+max)}}});instance=inst instanceof WebAssembly.Instance?inst:inst.instance;
+ function argument(v,t){if(t==='big'){if(typeof v==='bigint')return putBig(v);if(typeof v!=='string'||v.length>BIG_DIGITS+1||! /^-?\d+$/.test(v)||v.replace(/^-/,'').length>BIG_DIGITS)throw bigError('BigInt: ожидается точная десятичная строка или bigint','BIGINT_ABI');return putBig(BigInt(v))}if(typeof v!=='number'||t==='i32'&&(!Number.isInteger(v)||v<-2147483648||v>2147483647))throw bigError('BigInt ABI: неверный числовой аргумент','BIGINT_ABI');return v}
+ return {reset(){arena=[null];bigCount=0},argument,get:getBig,imports(memory,push){return {big_literal:p=>bigLiteral(memory,p),big_op:bigBinary,big_print:h=>{chargeBig();push(getBig(h).toString())}}}}
+}
+async function createRuntime(bytes,options={}){
+ let instance,output=[],steps=0,siz=0,max=Math.max(1,Math.min(50000,Math.floor(Number(options.maxSteps)||50000)));
+ function push(s){s=Object.is(s,-0)?'-0':String(s);siz+=s.length;if(output.length>=3000||siz>65536)throw Error('Лимит вывода');output.push(s)}
+ const big=createBigArena();
+ const inst=await WebAssembly.instantiate(bytes,{trash:{number:push,number_f64:push,...big.imports(()=>instance.exports.memory.buffer,push),text:(p,n)=>{if(p<0||n<0||p+n>instance.exports.memory.buffer.byteLength||n>65536)throw Error('Невалидная строка');push(dec.decode(new Uint8Array(instance.exports.memory.buffer,p,n)))},tick:()=>{if(++steps>max)throw Error('Лимит шагов: '+max)}}});instance=inst instanceof WebAssembly.Instance?inst:inst.instance;
  const fuel=instance.exports.__fuel,budget=instance.exports['trash.budget'];
  if(budget)budget.value=max;
  const module=inst instanceof WebAssembly.Instance?bytes:inst.module;
@@ -1529,12 +1535,12 @@ async function createRuntime(bytes,options={}){
   if(!Array.isArray(rows)||rows.length>448)throw bigError('BigInt: неверные сигнатуры','BIGINT_ABI');
   for(const row of rows){const allowed=['i32','f32','f64','big'];if(!row||typeof row.name!=='string'||row.name==='run'||bigABI.has(row.name)||typeof instance.exports[row.name]!=='function'||!Array.isArray(row.params)||row.params.length>16||row.params.length!==instance.exports[row.name].length||!row.params.every(x=>allowed.includes(x))||!allowed.includes(row.returns)||!(row.returns==='big'||row.params.includes('big')))throw bigError('BigInt: неверная сигнатура','BIGINT_ABI');bigABI.set(row.name,row)}
  }
- function argument(v,t){if(t==='big'){if(typeof v==='bigint')return putBig(v);if(typeof v!=='string'||v.length>BIG_DIGITS+1||! /^-?\d+$/.test(v)||v.replace(/^-/,'').length>BIG_DIGITS)throw bigError('BigInt: ожидается точная десятичная строка или bigint','BIGINT_ABI');return putBig(BigInt(v))}if(typeof v!=='number'||t==='i32'&&(!Number.isInteger(v)||v<-2147483648||v>2147483647))throw bigError('BigInt ABI: неверный числовой аргумент','BIGINT_ABI');return v}
+
  function invoke(name,...args){
   if(name==='memory'||typeof instance.exports[name]!=='function')throw Error('Неизвестная функция экспорта');
-  steps=0;output=[];siz=0;arena=[null];bigCount=0;if(fuel&&!budget)fuel.value=max;
+  steps=0;output=[];siz=0;big.reset();if(fuel&&!budget)fuel.value=max;
   let value;const signature=bigABI.get(name);if(signature&&args.length!==signature.params.length)throw bigError('BigInt ABI: неверное количество аргументов','BIGINT_ABI');
-  try{value=instance.exports[name](...(signature?args.map((v,i)=>argument(v,signature.params[i])):args));if(signature?.returns==='big')value=getBig(value).toString()}catch(err){throw locate(err,bytes,fuel&&fuel.value<0?max:0)}
+  try{value=instance.exports[name](...(signature?args.map((v,i)=>big.argument(v,signature.params[i])):args));if(signature?.returns==='big')value=big.get(value).toString()}catch(err){throw locate(err,bytes,fuel&&fuel.value<0?max:0)}
   if(fuel)steps=max-fuel.value;return {value,output:[...output],steps,...(signature?.returns==='big'?{valueType:'big'}:{})}
  }
  // Opaque handles are not exposed by the public runtime's exports object.
@@ -1553,5 +1559,5 @@ function explainRuntime(err){
  }
  return err
 }
-const API={attachMap,locate,lex,parse,compile,run,createRuntime,verifyPack,compact,TrashError,same,explainRuntime,DEFAULT_LIMITS,HARD_LIMITS,LIMIT_FLAGS,DEFAULT_STEPS,MAX_STEPS,normalizeLimits,checkSource,runtimeWarning};if(typeof module==='object'&&module.exports)module.exports=API;else root.Trash=API;
+const API={attachMap,locate,lex,parse,compile,run,createRuntime,createBigArena,verifyPack,compact,TrashError,same,explainRuntime,DEFAULT_LIMITS,HARD_LIMITS,LIMIT_FLAGS,DEFAULT_STEPS,MAX_STEPS,normalizeLimits,checkSource,runtimeWarning};if(typeof module==='object'&&module.exports)module.exports=API;else root.Trash=API;
 })(typeof globalThis!=='undefined'?globalThis:this);

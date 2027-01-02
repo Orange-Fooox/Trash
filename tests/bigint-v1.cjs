@@ -16,9 +16,9 @@ const assert=require('node:assert/strict'),T=require('../compiler'),{request}=re
  for(const source of ['>1n/0n','>1n%0n'])await assert.rejects(T.run(T.compile(source).bytes),e=>e.details?.code==='BIGINT_DIV_ZERO');
  const huge=(1n<<4095n).toString();assert.deepEqual((await T.run(T.compile('>'+huge+'n').bytes)).output,[huge]);assert.throws(()=>T.compile('>'+(1n<<4096n)+'n'),e=>e.details?.code==='BIGINT_LIMIT');await assert.rejects(T.run(T.compile('>'+huge+'n*2n').bytes),e=>e.details?.code==='BIGINT_LIMIT');
  const exhausted='@x:big=0n;~10000{x+=1n};>x';await assert.rejects(T.run(T.compile(exhausted).bytes),e=>e.details?.code==='BIGINT_LIMIT');
- assert.throws(()=>T.compile('$f(){>1n;^0}',{project:true}),/BigInt/);
+ assert.throws(()=>T.compile('$f(){>1n;^0}',{project:true,memoryGroup:"unsafe"}),/BigInt/);
  const {compileObject,compileCheckedObject}=require('../x64.cjs');for(let fn of [compileObject,compileCheckedObject])assert.throws(()=>fn('$f(){@x:big=1n;^0}','f','elf'),/BigInt|Unsupported/);
  const old=T.compile('>1;>2.5').bytes;assert.deepEqual(WebAssembly.Module.imports(new WebAssembly.Module(old)).map(x=>x.name),['number','text','number_f64']);
  const cli=await request({action:'run',source:'>9007199254740993123456789n+1n'});assert.deepEqual(cli.output,['9007199254740993123456790']);assert(JSON.stringify(cli).includes('9007199254740993123456790'));
- console.log(JSON.stringify({status:'PASS_BIGINT_V1',exactOracleComparisons:cases,bigintBits:4096,typedScopes:true,divisionZero:true,resourceGuards:true,oldABI:true,cli:true,projectNativeRejected:true}));
+ console.log(JSON.stringify({status:'PASS_BIGINT_V1',exactOracleComparisons:cases,bigintBits:4096,typedScopes:true,divisionZero:true,resourceGuards:true,oldABI:true,cli:true,sharedMemoryNativeRejected:true}));
 })().catch(e=>{console.error(e);process.exit(1)});

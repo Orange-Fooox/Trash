@@ -9,6 +9,7 @@ function target(s){
 function runtime(items,entry,maxSteps,profiler,state){
   if(!Number.isInteger(maxSteps)||maxSteps<1||maxSteps>50000)fail('Expected 1..50000 steps');
   const instances=state?.instances??new Map(),groups=new Map();
+  const big=T.createBigArena();
   const fuel=new WebAssembly.Global({value:'i32',mutable:true},0);
   let output=[],length=0,trace=[];
   function push(value){
@@ -31,7 +32,7 @@ function runtime(items,entry,maxSteps,profiler,state){
     push(Buffer.from(ex.memory.buffer,p,n).toString('utf8'))
    };
    let mod=item.module;
-   const trash={fuel,number:push,number_f64:push,text};
+   const trash={fuel,number:push,number_f64:push,text,...big.imports(()=>ex.memory.buffer,push)};
    if(item.memoryGroup){
     const n=Math.max(1,Math.ceil(item.cells*4/65536));
     if(!groups.has(item.memoryGroup))groups.set(item.memoryGroup,new WebAssembly.Memory({initial:n,maximum:n}));
@@ -65,14 +66,14 @@ function runtime(items,entry,maxSteps,profiler,state){
   },call(qualified=entry,...args){
    const [module,fn]=target(qualified),sig=items.get(module)?.functions.get(fn);
    if(!sig)fail('Unknown export: '+qualified);
-   if(args.length!==sig.params.length||args.some((x,i)=>!Number.isFinite(x)||
-    (sig.params[i]==='i32'&&(!Number.isInteger(x)||x<-2147483648||x>2147483647))))fail('Invalid arguments');
+   if(args.length!==sig.params.length||args.some((x,i)=>sig.params[i]!=='big'&&(!Number.isFinite(x)||
+    (sig.params[i]==='i32'&&(!Number.isInteger(x)||x<-2147483648||x>2147483647)))))fail('Invalid arguments');
    const ex=link(module);
-   output=[];length=0;trace=[];fuel.value=maxSteps;
+   output=[];length=0;trace=[];fuel.value=maxSteps;big.reset();
    let value;
-   try{value=ex[fn](...args)}catch(e){trace.push({name:module,bytes:items.get(module).bytes});
+   try{value=ex[fn](...args.map((x,i)=>sig.params[i]==='big'?big.argument(x,'big'):x));if(sig.result==='big')value=big.get(value).toString()}catch(e){trace.push({name:module,bytes:items.get(module).bytes});
     throw T.locate(e,null,fuel.value<0?maxSteps:0,trace)}
-   return {value,output,steps:maxSteps-fuel.value}
+   return {value,output,steps:maxSteps-fuel.value,...(sig.result==='big'?{valueType:'big'}:{})}
   }}
 }
 module.exports={runtime,target};
