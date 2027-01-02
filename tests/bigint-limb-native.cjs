@@ -1,5 +1,6 @@
 'use strict';
 const fs=require('node:fs'),path=require('node:path'),os=require('node:os'),assert=require('node:assert/strict'),{execFileSync:exec}=require('node:child_process'),{compileCheckedObject:compile}=require('../x64.cjs');
+const {getWindowsToolchain}=require('../native.cjs');
 const source=fs.readFileSync(path.join(__dirname,'../lib/bigint/limbs.trash'),'utf8'),MAX=(1n<<4096n)-1n;
 function limbs(x){let v=x<0n?-x:x,l=[];while(v){l.push(Number(v&65535n));v>>=16n}return [x<0n?-l.length:l.length,...l,...Array(256-l.length).fill(0)]}
 let rows=[],n=0;
@@ -37,6 +38,6 @@ while(fread(r,sizeof(r),1,stdin)==1){
  if(mem[0]!=0x12345678||mem[${words+1}]!=0x12345678)return 7;n++;
 }printf("%d",n);return 0;}`;
  const exe=path.join(dir,'driver-'+format+(win?'.exe':'')),cf=exe+'.c';fs.writeFileSync(cf,code);
- if(win)exec('cl',['/nologo','/O2','/MT',cf,...objs,'/Fe:'+exe],{cwd:dir});else exec('cc',['-O2',cf,...objs,'-Wl,-z,noexecstack','-o',exe]);
+ if(win){const {cc,env}=getWindowsToolchain();exec(cc,['/nologo','/O2','/MT',cf,...objs,'/Fe:'+exe],{cwd:dir,env});}else exec('cc',['-O2',cf,...objs,'-Wl,-z,noexecstack','-o',exe]);
  assert.equal(Number(exec(exe,[],{input,timeout:30000})),n);console.log(JSON.stringify({format,actualNativeCases:n,exactOperations:n*6,guardWords:true}));
  }}finally{fs.rmSync(dir,{recursive:true,force:true})}
