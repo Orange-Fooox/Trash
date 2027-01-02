@@ -31,6 +31,7 @@ const scripts=[
  'selfhost/bigint-test.cjs',
  'selfhost/bigint-abi-test.cjs',
  'selfhost/bigint-array-test.cjs',
+ 'selfhost/bigint-global-test.cjs',
  'tests/tests-simd-f32.cjs',
  'tests/chess-test.cjs',
  'tests/benchmarks/perf/tests-perf.cjs',

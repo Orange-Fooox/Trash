@@ -26,6 +26,7 @@ jobs:
       - run: node selfhost/bigint-test.cjs
       - run: node selfhost/bigint-abi-test.cjs
       - run: node selfhost/bigint-array-test.cjs
+      - run: node selfhost/bigint-global-test.cjs
       - run: node selfhost/bootstrap.cjs
       - run: git diff --exit-code -- selfhost/compiler.wasm.b64
       - run: node selfhost/baseline-test.cjs
@@ -49,6 +50,7 @@ jobs:
       - run: node selfhost/bigint-test.cjs
       - run: node selfhost/bigint-abi-test.cjs
       - run: node selfhost/bigint-array-test.cjs
+      - run: node selfhost/bigint-global-test.cjs
       - run: node selfhost/f32-test.cjs
       - run: node tests/projects/x64-f32.cjs
       - run: node tests/bigint-limb-native.cjs

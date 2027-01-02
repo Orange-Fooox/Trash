@@ -25,6 +25,7 @@
 @buf[1000000];
 @db[40000];
 @bn[256];
+@gbig[512];
 @ds[20000];
 @dl[20000];
 
@@ -246,17 +247,18 @@ $capture(){
  @i=0;@j=0;@n=0;@t=0;@v=0;@sign=1;@dep=0;@f=0;@found=0;@ty=0;
  &i<st[2]-1&&st[4]==0{
   ?skip[i]>i{i=skip[i]}:{
-   ?dep==0&&tk[i]==64&&tk[i+1]==100&&(tk[i+2]==61||tk[i+2]==58&&match(i+3,3,102,51,50,0)&&tk[i+4]==61){
-    t=i+1;j=i+3;ty=127;?tk[i+2]==58{j=i+5;ty=125}
+   ?dep==0&&tk[i]==64&&tk[i+1]==100&&(tk[i+2]==61||tk[i+2]==58&&(match(i+3,3,102,51,50,0)||match(i+3,3,98,105,103,0))&&tk[i+4]==61){
+    t=i+1;j=i+3;ty=127;?tk[i+2]==58{j=i+5;ty=125;?match(i+3,3,98,105,103,0){ty=121}}
     sign=1;?tk[j]==45{sign=0-1;j=j+1}
-    ?(ty==127&&tk[j]==101||ty==125&&tk[j]==103&&tv[j])&&(tk[j+1]==59||tk[j+1]==0){
-     v=tv[j];?ty==125{v=j+1}:{?sign==1&&v<0{^bad(2)}}
+    ?(ty==127&&tk[j]==101||ty==125&&tk[j]==103&&tv[j]||ty==121&&tk[j]==104)&&(tk[j+1]==59||tk[j+1]==0){
+     v=tv[j];?ty==125||ty==121{v=j+1}:{?sign==1&&v<0{^bad(2)}}
      f=0;found=0;
      &f<st[9]&&!found{
       n=fnb[f];&n<fne[f]&&!found{?tk[n]==100&&same(n,t){found=1}n=n+1}f=f+1
      }
      ?found{
       ?st[26]>=512||findglobal(t)>0||findarr(t)>=0{^bad(17)}
+      ?ty==121{?st[8]>5000000-129{^bad(5)}gbig[st[26]]=st[8]*4;st[8]=st[8]+129;st[30]=1;st[31]=1}
       gn[st[26]]=t;gv[st[26]]=v*sign;gt[st[26]]=ty;st[26]=st[26]+1;skip[i]=j+1
      }
     }
@@ -628,6 +630,15 @@ $bigwrite(t){
  }
  bigcall(4);term();^0
 }
+$globalbase(g){ic(gbig[g]);ic(1);ic(0);^0}
+$globalread(g){globalbase(g);bigcall(3);^121}
+$globalwrite(g){
+ @op=tk[take()];globalbase(g);
+ ?op==61{want(expr(1),121)}:{
+  ?op<219||op>223{^bad(41)}
+  ic(op-218);globalread(g);want(expr(1),121);bigcall(1)
+ }bigcall(4);term();^0
+}
 $expr(min){
  @t=0;@k=0;@p=0;@a=0;@op=0;@ty=127;@rhs=0;
  st[17]=st[17]+1;?st[17]>64{^bad(22)}
@@ -639,7 +650,7 @@ $expr(min){
  :{?k==100{
   ?peek()==40{ty=args(t)}
   :{?peek()==91{?bigarray(t){ty=bigread(t)}:{a=addr(t);?st[4]!=0{^0}ty=atp[findarr(t)];?ty==124{put(43);put(3)}:{?ty==125{put(42)}:{put(40)}put(2)}u(a)}}
-   :{a=findloc(t);?a<0&&findglobal(t)>0{a=findglobal(t);put(35);u(a);ty=gt[a-1]}:{?a<0{?word(t)==1{ic(1)}:{?word(t)==2{ic(0)}:{^bad(23)}}}:{lg(a);ty=lty[a]}}}
+   :{a=findloc(t);?a<0&&findglobal(t)>0{a=findglobal(t);ty=gt[a-1];?ty==121{globalread(a-1)}:{put(35);u(a)}}:{?a<0{?word(t)==1{ic(1)}:{?word(t)==2{ic(0)}:{^bad(23)}}}:{lg(a);ty=lty[a]}}}
   }
  }:{?k==40{ty=expr(1);need(41)}
  :{?k==45{?peek()==101&&tv[st[3]]<0{ic(tv[take()])}:{ty=expr(7);?ty==120{^bad(39)}?ty==124{put(154)}:{?ty==125{put(140)}:{?ty==121{a=decl(0-1);ls(a);ic(0);lg(a);ic(0);bigcall(1)}:{ic(0-1);put(108)}}}}}
@@ -743,7 +754,7 @@ $stmt(){
    put(54);put(2);u(a);term();^0
   }
   a=findloc(t);?a<0{
-   a=findglobal(t);?a<1{^bad(27)}
+   a=findglobal(t);?a<1{^bad(27)}?gt[a-1]==121{^globalwrite(a-1)}
    b=peek();?gt[a-1]==125{
     ?maybe(61){want(expr(1),125)}:{?b<219||b>222{^bad(41)}put(35);u(a);take();want(expr(1),125);put(146+b-219)}
     put(36);u(a);term();^0
@@ -790,7 +801,7 @@ $imports(){
 }
 $funcsec(){@i=0;u(st[9]+2);u(2);&i<st[9]{u(i+3);i=i+1}u(2);sec(3);^0}
 $memorysec(){@p=(st[8]*4+st[22]+80000+65535)/65536;?p<1{p=1}u(1);put(1);u(p);u(p);sec(5);^0}
-$globsec(){@i=0;@v=0;u(1+st[26]);put(127);put(1);ic(0);put(11);&i<st[26]{put(gt[i]);put(1);v=gv[i];?gt[i]==125{st[27]=v<0;floatc(abs_i32(v)-1);st[27]=0}:{ic(v)}put(11);i=i+1}sec(6);^0}
+$globsec(){@i=0;@v=0;u(1+st[26]);put(127);put(1);ic(0);put(11);&i<st[26]{put(wasmty(gt[i]));put(1);v=gv[i];?gt[i]==121{ic(0)}:{?gt[i]==125{st[27]=v<0;floatc(abs_i32(v)-1);st[27]=0}:{ic(v)}}put(11);i=i+1}sec(6);^0}
 $expsec(){
  @i=0;
  u(st[9]+3);
@@ -820,13 +831,25 @@ $funbody(idx){
  dst=beg+uat(beg,len);i=lc;&i<ldend{buf[dst]=buf[i];dst=dst+1;i=i+1}
  i=code;&i<end{buf[dst]=buf[i];dst=dst+1;i=i+1}st[5]=dst;^1
 }
+$globaldata(g){
+ @t=abs_i32(gv[g])-1;@len=512;@i=0;@v=0;@sign=1;
+ ?gv[g]<0{sign=0-1}
+ ?!bigvalid(tb[t],tl[t]){^bad(44)}
+ &len>0&&band(ushr(bn[(len-1)/2],8*band(len-1,1)),255)==0{len=len-1}
+ put(0);ic(gbig[g]);put(11);u(516);v=len*sign;
+ &i<4{put(band(ushr(v,i*8),255));i=i+1}
+ i=0;&i<512{put(band(ushr(bn[i/2],8*band(i,1)),255));i=i+1}
+ ^0
+}
 $datasec(){
- @i=0;@j=0;?st[20]==0{^0}
- u(st[20]);&i<st[20]{
+ @i=0;@j=0;@count=st[20];&i<st[26]{?gt[i]==121{count=count+1}i=i+1}
+ ?count==0{^0}i=0;
+ u(count);&i<st[20]{
   put(0);ic(st[8]*4+ds[i]);put(11);u(dl[i]);j=0;
   &j<dl[i]{put(db[ds[i]+j]);j=j+1}
   i=i+1
  }
+ i=0;&i<st[26]&&st[4]==0{?gt[i]==121{globaldata(i)}i=i+1}
  sec(11);^0
 }
 $bigsig(f){
