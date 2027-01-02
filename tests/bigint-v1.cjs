@@ -12,7 +12,7 @@ const assert=require('node:assert/strict'),T=require('../compiler'),{request}=re
  const program='@x:big=9007199254740993123456789n; x+=1n; >x; ~5{x*=10n};>x; >-7n/3n;>-7n%3n; >1.5;>21';
  const v=T.verifyPack(program);assert.deepEqual((await T.run(v.bytes)).output,['9007199254740993123456790','900719925474099312345679000000','-2','-1','1.5','21']);
  const rt=await T.createRuntime(T.compile('$pow(k){@x:big=1n;~k{x*=10n};>x;^0}').bytes);for(let n of [0,5,50,100,100])assert.deepEqual(rt.call('pow',n).output,[(10n**BigInt(n)).toString()]);
- for(const source of ['>1n+1','>1n+1.0','>1n&&2n','>!2n','@a[2]:big','@x:big=1','@x:i32=1n','@x:big=1n;$f(){>x;^0}',`>${'9'.repeat(1235)}n`])assert.throws(()=>T.compile(source),source);
+ for(const source of ['>1n+1','>1n+1.0','>1n&&2n','>!2n','@x:big=1','@x:i32=1n','@x:big=1n;$f(){>x;^0}',`>${'9'.repeat(1235)}n`])assert.throws(()=>T.compile(source),source);
  for(const source of ['>1n/0n','>1n%0n'])await assert.rejects(T.run(T.compile(source).bytes),e=>e.details?.code==='BIGINT_DIV_ZERO');
  const huge=(1n<<4095n).toString();assert.deepEqual((await T.run(T.compile('>'+huge+'n').bytes)).output,[huge]);assert.throws(()=>T.compile('>'+(1n<<4096n)+'n'),e=>e.details?.code==='BIGINT_LIMIT');await assert.rejects(T.run(T.compile('>'+huge+'n*2n').bytes),e=>e.details?.code==='BIGINT_LIMIT');
  const exhausted='@x:big=0n;~10000{x+=1n};>x';await assert.rejects(T.run(T.compile(exhausted).bytes),e=>e.details?.code==='BIGINT_LIMIT');
