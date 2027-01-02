@@ -27,7 +27,7 @@ const T=require('../compiler.js');
  }
  await check('$f(x){@a:big=3n;a*=4n;>a;^x};>f(7)',['12','7']);
  await check('@a:big=3n;?a==3n{>a};~3{a+=1n};>a;>0&&1n/0n==2n;>1||1n/0n==2n',['3','6','0','1']);
- for(const bad of ['>'+String(max+1n)+'n','>'+('0'.repeat(1234))+'1n','>1n+2','>1n+2.5','@x:big=1n;x++','@a[4]:big','@a:big=3n;$f(){>a;^0}','@x:big=1n;>x&&1']){
+ for(const bad of ['>'+String(max+1n)+'n','>'+('0'.repeat(1234))+'1n','>1n+2','>1n+2.5','@x:big=1n;x++','@a:big=3n;$f(){>a;^0}','@x:big=1n;>x&&1']){
   assert.throws(()=>compile(bad),undefined,bad);
  }
  for(const s of ['>1n/0n','>1n%0n','>'+max+'n+1n'])await assert.rejects(()=>run(compile(s)));

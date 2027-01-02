@@ -267,16 +267,16 @@ $capture(){
  ^1
 }
 $scan(){
- @i=0;@j=0;@a=0;@t=0;@cnt=0;@dep=0;@v=0;@alias=0;@ty=0;
+ @i=0;@j=0;@a=0;@t=0;@cnt=0;@dep=0;@v=0;@alias=0;@ty=0;@stride=0;
  &i<st[2]-1&&st[4]==0{
   st[3]=i;
   ?(tk[i]==64||tk[i]==218)&&tk[i+1]==100&&tk[i+2]==91&&dep==0{
    t=i+1;?tk[i+3]!=101||tk[i+4]!=93{^bad(4)}
-   j=i+5;ty=127;?tk[j]==58{ty=tyname(j+1);?ty==120||ty==121{^bad(38)}j=j+2}
+   j=i+5;ty=127;?tk[j]==58{ty=tyname(j+1);?ty==120{^bad(38)}?ty==121{st[30]=1;st[31]=1}j=j+2}
    ?tk[j]!=59&&tk[j]!=0{^bad(4)}
-   v=tv[i+3];a=st[7];
-   ?v<1||v>(5000000-st[8])/(1+(ty==124))||a>=512||findarr(t)>=0||findfn(t)>=0||intr(t)>0{^bad(5)}
-   an[a]=t;ab[a]=st[8]*4;az[a]=v;atp[a]=ty;st[8]=st[8]+v*(1+(ty==124));st[7]=a+1;
+   v=tv[i+3];a=st[7];stride=1+(ty==124);?ty==121{stride=129}
+   ?v<1||v>(5000000-st[8])/stride||a>=512||findarr(t)>=0||findfn(t)>=0||intr(t)>0{^bad(5)}
+   an[a]=t;ab[a]=st[8]*4;az[a]=v;atp[a]=ty;st[8]=st[8]+v*stride;st[7]=a+1;
    skip[i]=j;i=j
   }:{?tk[i]==36&&dep==0{
    t=i+1;?tk[t]!=100||reserved(t)||findfn(t)>=0||findarr(t)>=0{^bad(6)}
@@ -318,7 +318,7 @@ $ic(n){put(65);sleb(n);^0}
 $lg(n){put(32);u(n);^0}
 $ls(n){put(33);u(n);^0}
 $lt(n){put(34);u(n);^0}
-$tick(){put(16);u(st[9]+3+st[28]+3*st[30]);^0}
+$tick(){put(16);u(st[9]+3+st[28]+3*st[30]+3*st[31]);^0}
 $rawtick(){put(35);put(0);ic(1);put(107);put(36);put(0);put(35);put(0);ic(0);put(72);put(4);put(64);put(0);put(11);^0}
 $uat(p,n){
  @i=p;@v=n;@b=0;@done=0;
@@ -607,13 +607,27 @@ $args(t){
  ?typed==9{put(168);^127}?typed==10{put(145);^125}?typed==11{put(139);^125}
  ?typed==12{put(142);^125}?typed==13{put(159);^124}?typed==14{put(104);^127}
  ?op>0{put(op);^127}
- put(16);u(ix+3+st[28]+3*st[30]);^frt[ix]
+ put(16);u(ix+3+st[28]+3*st[30]+3*st[31]);^frt[ix]
 }
 $bigopcode(k){
  ?k==43{^1}?k==45{^2}?k==42{^3}?k==47{^4}?k==37{^5}
  ?k==201{^6}?k==202{^7}?k==60{^8}?k==62{^9}?k==203{^10}?k==204{^11}^bad(41)
 }
 $bigcall(k){put(16);u(2+st[28]+k);^0}
+$bigarray(t){@a=findarr(t);?a<0{^0}^atp[a]==121}
+$bigbase(a){ic(ab[a]);ic(az[a]);^0}
+$bigindex(){need(91);want(expr(1),127);need(93);^0}
+$bigread(t){@a=findarr(t);bigbase(a);bigindex();bigcall(3);^121}
+$bigwrite(t){
+ @a=findarr(t);@ix=decl(0-1);@op=0;
+ bigbase(a);bigindex();bigcall(5);ls(ix);op=take();op=tk[op];
+ bigbase(a);lg(ix);
+ ?op==61{want(expr(1),121)}:{
+  ?op<219||op>223{^bad(41)}
+  ic(op-218);bigbase(a);lg(ix);bigcall(3);want(expr(1),121);bigcall(1)
+ }
+ bigcall(4);term();^0
+}
 $expr(min){
  @t=0;@k=0;@p=0;@a=0;@op=0;@ty=127;@rhs=0;
  st[17]=st[17]+1;?st[17]>64{^bad(22)}
@@ -624,7 +638,7 @@ $expr(min){
  :{?k==103{ty=floatc(t)}
  :{?k==100{
   ?peek()==40{ty=args(t)}
-  :{?peek()==91{a=addr(t);?st[4]!=0{^0}ty=atp[findarr(t)];?ty==124{put(43);put(3)}:{?ty==125{put(42)}:{put(40)}put(2)}u(a)}
+  :{?peek()==91{?bigarray(t){ty=bigread(t)}:{a=addr(t);?st[4]!=0{^0}ty=atp[findarr(t)];?ty==124{put(43);put(3)}:{?ty==125{put(42)}:{put(40)}put(2)}u(a)}}
    :{a=findloc(t);?a<0&&findglobal(t)>0{a=findglobal(t);put(35);u(a);ty=gt[a-1]}:{?a<0{?word(t)==1{ic(1)}:{?word(t)==2{ic(0)}:{^bad(23)}}}:{lg(a);ty=lty[a]}}}
   }
  }:{?k==40{ty=expr(1);need(41)}
@@ -714,7 +728,7 @@ $stmt(){
    ?st[25]==0{^bad(43)}put(12);u(st[18]-st[25]+(word(t)==8));term();^0
   }
   ?peek()==91{
-   a=addr(t);?st[4]!=0{^0}ty=atp[findarr(t)];b=peek();
+   ?bigarray(t){^bigwrite(t)}a=addr(t);?st[4]!=0{^0}ty=atp[findarr(t)];b=peek();
    ?ty==125{?b==61{take();want(expr(1),125)}:{?b<219||b>222{^bad(41)}lt(st[11]);lg(st[11]);put(42);put(2);u(a);take();want(expr(1),125);put(146+b-219)}put(56);put(2);u(a);term();^0}
    ?ty==124{?b==61{take();want(expr(1),124)}:{?b<219||b>222{^bad(41)}lt(st[11]);lg(st[11]);put(43);put(3);u(a);take();want(expr(1),124);put(160+b-219)}put(57);put(3);u(a);term();^0}
    ?b==61{take();want(expr(1),127)}:{
@@ -751,21 +765,27 @@ $stmt(){
 $nm(t){@i=0;u(tl[t]);&i<tl[t]{put(src[tb[t]+i]);i=i+1}^0}
 $trashname(){u(5);put(116);put(114);put(97);put(115);put(104);^0}
 $types(){
- @i=0;@j=0;u(st[9]+3+st[28]+3*st[30]);
+ @i=0;@j=0;u(st[9]+3+st[28]+3*st[30]+3*st[31]);
  put(96);u(1);put(127);u(0);
  put(96);u(2);put(127);put(127);u(0);
  put(96);u(0);u(0);
  &i<st[9]{put(96);u(fnp[i]);j=0;&j<fnp[i]{put(wasmty(fpt[i*16+j]));j=j+1}u(1);put(wasmty(frt[i]));i=i+1}
  ?st[28]{put(96);u(1);put(124);u(0)}
- ?st[30]{put(96);u(1);put(127);u(1);put(127);put(96);u(3);put(127);put(127);put(127);u(1);put(127);put(96);u(1);put(127);u(0)}sec(1);^0
+ ?st[30]{put(96);u(1);put(127);u(1);put(127);put(96);u(3);put(127);put(127);put(127);u(1);put(127);put(96);u(1);put(127);u(0)}
+ ?st[31]{put(96);u(3);put(127);put(127);put(127);u(1);put(127);put(96);u(4);put(127);put(127);put(127);put(127);u(0);put(96);u(3);put(127);put(127);put(127);u(1);put(127)}sec(1);^0
 }
 $imports(){
- u(2+st[28]+3*st[30]);trashname();u(6);put(110);put(117);put(109);put(98);put(101);put(114);put(0);u(0);
+ u(2+st[28]+3*st[30]+3*st[31]);trashname();u(6);put(110);put(117);put(109);put(98);put(101);put(114);put(0);u(0);
  trashname();u(4);put(116);put(101);put(120);put(116);put(0);u(1);?st[28]{trashname();u(10);put(110);put(117);put(109);put(98);put(101);put(114);put(95);put(102);put(54);put(52);put(0);u(st[9]+3)}
  ?st[30]{
   trashname();u(11);put(98);put(105);put(103);put(95);put(108);put(105);put(116);put(101);put(114);put(97);put(108);put(0);u(st[9]+3+st[28]);
   trashname();u(6);put(98);put(105);put(103);put(95);put(111);put(112);put(0);u(st[9]+4+st[28]);
   trashname();u(9);put(98);put(105);put(103);put(95);put(112);put(114);put(105);put(110);put(116);put(0);u(st[9]+5+st[28])
+ }
+ ?st[31]{
+  trashname();u(8);put(98);put(105);put(103);put(95);put(108);put(111);put(97);put(100);put(0);u(st[9]+6+st[28]);
+  trashname();u(9);put(98);put(105);put(103);put(95);put(115);put(116);put(111);put(114);put(101);put(0);u(st[9]+7+st[28]);
+  trashname();u(9);put(98);put(105);put(103);put(95);put(99);put(104);put(101);put(99);put(107);put(0);u(st[9]+8+st[28])
  }sec(2);^0
 }
 $funcsec(){@i=0;u(st[9]+2);u(2);&i<st[9]{u(i+3);i=i+1}u(2);sec(3);^0}
@@ -774,10 +794,10 @@ $globsec(){@i=0;@v=0;u(1+st[26]);put(127);put(1);ic(0);put(11);&i<st[26]{put(gt[
 $expsec(){
  @i=0;
  u(st[9]+3);
- u(3);put(114);put(117);put(110);put(0);u(2+st[28]+3*st[30]);
+ u(3);put(114);put(117);put(110);put(0);u(2+st[28]+3*st[30]+3*st[31]);
  u(6);put(109);put(101);put(109);put(111);put(114);put(121);put(2);u(0);
  u(6);put(95);put(95);put(102);put(117);put(101);put(108);put(3);u(0);
- &i<st[9]{nm(fnm[i]);put(0);u(i+3+st[28]+3*st[30]);i=i+1}
+ &i<st[9]{nm(fnm[i]);put(0);u(i+3+st[28]+3*st[30]+3*st[31]);i=i+1}
  sec(7);^0
 }
 $funbody(idx){
