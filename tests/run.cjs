@@ -23,6 +23,7 @@ const scripts=[
  'tests/bigint-globals.cjs',
  'tests/bigint-limb-kernel.cjs',
  'tests/bigint-portable.cjs',
+ 'tests/bigint-portable-control.cjs',
  'tests/tests-simd-f32.cjs',
  'tests/chess-test.cjs',
  'tests/benchmarks/perf/tests-perf.cjs',

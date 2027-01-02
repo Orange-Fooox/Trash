@@ -6,7 +6,7 @@ const {execFileSync:exec}=require('node:child_process'),T=require('../../compile
 const {makeCompiler}=require('../../selfhost/bootstrap.cjs');
 const {compileCheckedObject}=require('../../x64.cjs');
 const {getWindowsToolchain}=require('../../native.cjs');
-const SLOT=257,BASE=1807,MAXSLOTS=128,MAXOPS=64;
+const SLOT=257,BASE=1807,MAXSLOTS=128,MAXOPS=256,MAXCALLS=32768;
 function fail(message,code='BIGINT_PORTABLE_UNSUPPORTED'){throw Object.assign(Error(message),{code})}
 function fromDecimal(value){
  if(typeof value!=='string'||value.length>1235||! /^-?\d+$/.test(value)||value.replace(/^-/,'').length>1234)fail('Expected exact decimal string','BIGINT_ABI');
@@ -28,37 +28,82 @@ function toDecimal(a){
 }
 const OPS={'+':0,'-':1,'*':2,'/':3,'%':4,'==':5,'!=':6,'<':7,'>':8,'<=':9,'>=':10};
 function lower(source,name){
- const ast=T.parse(source),f=ast.functions.find(x=>x.name===name);
- if(!f||ast.run.body.length||ast.arrays.length||f.localTypes.some(t=>t!=='big')||!['big','i32'].includes(f.retType))fail('Portable BigInt requires straight-line typed big scalar function');
- let slots=0;const constants=new Map(),locals=new Map(),plan=[];
+ const ast=T.parse(source),root=ast.functions.find(x=>x.name===name),funcs=new Map(ast.functions.map(f=>[f.name,f]));
+ if(!root||ast.run.body.length||ast.arrays.length)fail('Portable BigInt requires typed scalar functions without globals/arrays');
+ let slots=0;const constants=new Map(),plan=[],active=new Set();
  function alloc(){if(slots>=MAXSLOTS)fail('Portable slot limit','BIGINT_LIMIT');return slots++}
- for(let i=0;i<f.params.length;i++)locals.set(i,alloc());
+ const initial=Array.from({length:root.params.length},alloc);
  function constant(v){let key=v==='-0'?'0':v;if(!constants.has(key))constants.set(key,alloc());return constants.get(key)}
- function expr(x,final=false){
-  if(x.k==='v'){if(!locals.has(x.idx))fail('Uninitialized local');return locals.get(x.idx)}
-  if(x.k==='big')return constant(x.v);
-  let op,a,b;
-  if(x.k==='un'&&x.op==='-'&&x.ty==='big'){op=1;a=constant('0');b=expr(x.x)}
-  else if(x.k==='bin'&&Object.hasOwn(OPS,x.op)&&x.a.ty==='big'&&x.b.ty==='big'){
-   op=OPS[x.op];if(op>=5&&(!final||f.retType!=='i32'))fail('Comparison is only supported as final i32 return');a=expr(x.a);b=expr(x.b)
-  }else fail('Portable BigInt expression not supported: '+x.k);
-  if(plan.length>=MAXOPS)fail('Portable operation limit','BIGINT_LIMIT');
-  const out=op>=5?-1:alloc();plan.push({op,a,b,out});return out
+ function emit(op,a=0,b=0,out=0){if(plan.length>=MAXOPS)fail('Portable operation limit','BIGINT_LIMIT');plan.push({op,a,b,out});return plan.length-1}
+ const move=(a,out)=>emit(11,a,0,out);
+ function lowerFunction(f,args){
+  if(!f||active.has(f.name))fail('Portable BigInt rejects recursive calls');
+  if(f.localTypes.some(t=>t!=='big')||!['big','i32'].includes(f.retType))fail('Portable BigInt requires all parameters/locals big');
+  active.add(f.name);
+  const local=new Map(),returns=[],out=alloc();
+  for(let i=0;i<f.params.length;i++){let dest=alloc();local.set(i,dest);move(args[i],dest)}
+  function expr(x){
+   if(x.k==='v'){if(!local.has(x.idx))fail('Uninitialized local');return local.get(x.idx)}
+   if(x.k==='big'||x.k==='n')return constant(String(x.v));
+   if(x.k==='call')return lowerFunction(funcs.get(x.name),x.a.map(expr));
+   let op,a,b;
+   if(x.k==='un'&&x.op==='-'&&x.ty==='big'){op=1;a=constant('0');b=expr(x.x)}
+   else if(x.k==='un'&&x.op==='!'){op=5;a=expr(x.x);b=constant('0')}
+   else if(x.k==='bin'&&(x.op==='&&'||x.op==='||')){
+    const result=alloc(),left=expr(x.a);let branch=emit(12,left);
+    if(x.op==='&&'){
+     const right=expr(x.b);emit(6,right,constant('0'),result);let skip=emit(13);plan[branch].out=plan.length;move(constant('0'),result);plan[skip].out=plan.length;
+    }else{
+     move(constant('1'),result);let skip=emit(13);plan[branch].out=plan.length;const right=expr(x.b);emit(6,right,constant('0'),result);plan[skip].out=plan.length;
+    }
+    return result
+   }
+   else if(x.k==='bin'&&Object.hasOwn(OPS,x.op)&&x.a.ty==='big'&&x.b.ty==='big'){op=OPS[x.op];a=expr(x.a);b=expr(x.b)}
+   else fail('Portable BigInt expression not supported: '+x.k);
+   let result=alloc();emit(op,a,b,result);return result
+  }
+  function body(list,depth=0,loop=null){
+   for(const q of list){
+    if(q.k==='let'){
+     if(depth)fail('Declare portable local variables before control flow');
+     let v=expr(q.x),dest=alloc();local.set(q.idx,dest);move(v,dest)
+    }else if(q.k==='set'){if(!local.has(q.idx))fail('Uninitialized assignment');move(expr(q.x),local.get(q.idx))}
+    else if(q.k==='ret'){move(expr(q.x),out);returns.push(emit(13))}
+    else if(q.k==='drop'){expr(q.x)}
+    else if(q.k==='if'){
+     let cond=expr(q.x),branch=emit(12,cond);body(q.b,depth+1,loop);let skip=emit(13);plan[branch].out=plan.length;body(q.e,depth+1,loop);plan[skip].out=plan.length
+    }else if(q.k==='while'||q.k==='loop'){
+     let cnt;
+     if(q.k==='loop'){
+      if(q.x.k!=='n'||q.x.v<0)fail('Portable repeat currently needs a nonnegative literal count');
+      cnt=alloc();move(constant(String(q.x.v)),cnt)
+     }
+     let start=plan.length,cond;
+     if(q.k==='loop'){cond=alloc();emit(8,cnt,constant('0'),cond)}else cond=expr(q.x);
+     let exit=emit(12,cond),ctx={breaks:[],continues:[]};body(q.b,depth+1,ctx);
+     for(const i of ctx.continues)plan[i].out=plan.length;
+     if(q.k==='loop'){let next=alloc();emit(1,cnt,constant('1'),next);move(next,cnt)}
+     emit(13,0,0,start);plan[exit].out=plan.length;for(const i of ctx.breaks)plan[i].out=plan.length
+    }else if(q.k==='break'||q.k==='continue'){if(!loop)fail('Invalid loop transfer');loop[q.k==='break'?'breaks':'continues'].push(emit(13))}
+    else fail('Portable BigInt statement not supported: '+q.k)
+   }
+  }
+  body(f.body);
+  if(!returns.length)fail('Missing return');
+  emit(14); // falling through is a checked trap, never a successful zero
+  for(const i of returns)plan[i].out=plan.length;
+  active.delete(f.name);return out
  }
- let result;
- for(let i=0;i<f.body.length;i++){const q=f.body[i];if(q.k==='let'||q.k==='set'){if(q.x.ty!=='big')fail('Expected big scalar');locals.set(q.idx,expr(q.x))}
-  else if(q.k==='ret'&&i===f.body.length-1){result=expr(q.x,true);if((f.retType==='i32')!== (result===-1))fail('Unexpected return type')}
-  else fail('Portable BigInt supports straight-line locals and one final return')
- }
- if(result===undefined)fail('Missing return');
- // Kernel memory is shared by all checked objects. Extra slots are immutable
- // once produced; scratch remains in the kernel's separate bank.
+ const result=lowerFunction(root,initial);
  const kernel=fs.readFileSync(path.join(__dirname,'../../lib/bigint/limbs.trash'),'utf8');
  const lowered=kernel+'\n@vals['+(Math.max(1,slots)*SLOT)+'];\n'+
  '$prepare(a,b){@i=0;&i<257{bank[i]=vals[a*257+i];bank[257+i]=vals[b*257+i];i=i+1}^0}\n'+
  '$save(s){@i=0;&i<257{vals[s*257+i]=bank[514+i];i=i+1}^0}\n'+
- '$relation(op){@c=compare();?op==5{^c==0}?op==6{^c!=0}?op==7{^c<0}?op==8{^c>0}?op==9{^c<=0}^c>=0}\n';
- return {source:lowered,slots:Math.max(1,slots),constants:[...constants],arity:f.params.length,result,resultType:f.retType,plan}
+ '$relation(op){@c=compare();?op==5{^c==0}?op==6{^c!=0}?op==7{^c<0}?op==8{^c>0}?op==9{^c<=0}^c>=0}\n'+
+ '$slotmove(a,b){@i=0;&i<257{vals[b*257+i]=vals[a*257+i];i=i+1}^0}\n'+
+ '$truth(s){^vals[s*257]!=0}\n'+
+ '$boolsave(s,v){@i=0;&i<257{vals[s*257+i]=0;i=i+1}?v{vals[s*257]=1;vals[s*257+1]=1}^0}\n';
+ return {source:lowered,slots:Math.max(1,slots),constants:[...constants],arity:root.params.length,result,resultType:root.retType,plan}
 }
 function prepareInput(p,args){
  if(!Array.isArray(args)||args.length!==p.arity)fail('Invalid argument count','BIGINT_ABI');
@@ -75,17 +120,26 @@ async function wasm(p,backend='js'){
  else fail('Unknown portable backend');
  return {bytes,async call(args){
   const instance=(await WebAssembly.instantiate(bytes,{trash:{number(){},text(){},tick(){}}})).instance,e=instance.exports,words=new Int32Array(e.memory.buffer);words.set(prepareInput(p,args),BASE);
-  const call=(name,...a)=>{e.__fuel.value=50000;return e[name](...a)};
-  for(const s of p.plan){status(call('prepare',s.a,s.b));if(s.op>=5)return {value:call('relation',s.op),valueType:'i32'};
+  let budget=MAXCALLS;
+  const call=(name,...a)=>{if(--budget<0)fail('Portable call budget','BIGINT_LIMIT');e.__fuel.value=50000;return e[name](...a)};
+  for(let ip=0;ip<p.plan.length;){const s=p.plan[ip++];
+   if(--budget<0)fail('Portable step budget','BIGINT_LIMIT');
+   if(s.op===11){status(call('slotmove',s.a,s.out));continue}
+   if(s.op===12){if(!call('truth',s.a))ip=s.out;continue}
+   if(s.op===13){ip=s.out;continue}
+   if(s.op===14)fail('Portable function fell through','BIGINT_HANDLE');
+   status(call('prepare',s.a,s.b));
+   if(s.op>=5){let v=call('relation',s.op);status(call('boolsave',s.out,v));continue}
    let v=s.op<2?call('combine',s.op):s.op===2?call('mulstart'):call('divstart',s.op===4?1:0),iterations=0;
    while(v===1){if(++iterations>1024)fail('Chunk budget','BIGINT_LIMIT');v=call(s.op===2?'mulstep':'divstep')}
    status(v);status(call('save',s.out));
   }
-  return {value:toDecimal(words.slice(BASE+p.result*SLOT,BASE+(p.result+1)*SLOT)),valueType:'big'}
+  const exact=toDecimal(words.slice(BASE+p.result*SLOT,BASE+(p.result+1)*SLOT));
+  return {value:p.resultType==='i32'?Number(exact):exact,valueType:p.resultType}
  }}
 }
 function native(p,dir,format=process.platform==='win32'?'coff':'elf'){
- const win=process.platform==='win32';if(win&&format!=='coff')fail('Windows requires COFF');const names=['prepare','save','relation','combine','mulstart','mulstep','divstart','divstep'],decl=[],objs=[],dispatch=[];let max=0;
+ const win=process.platform==='win32';if(win&&format!=='coff')fail('Windows requires COFF');const names=['prepare','save','relation','combine','mulstart','mulstep','divstart','divstep','slotmove','truth','boolsave'],decl=[],objs=[],dispatch=[];let max=0;
  for(const [i,name] of names.entries()){
   const sym='trash_big_'+name,cf=path.join(dir,sym+(win?'.obj':'.o'));let r=compileCheckedObject(p.source,name,format,sym);max=Math.max(max,r.layout.words);
   if(r.layout.cells!==BASE+p.slots*SLOT)fail('Portable memory layout mismatch');
@@ -100,7 +154,8 @@ function native(p,dir,format=process.platform==='win32'?'coff':'elf'){
 #include <fcntl.h>
 #endif
 ${decl.join('\n')}
-static int call(int f,int32_t*s,int a,int b){s[2]=a;s[3]=b;switch(f){${dispatch.join('\n')}default:return 1;}}
+static int budget=${MAXCALLS};
+static int call(int f,int32_t*s,int a,int b){if(--budget<0)return 2;s[2]=a;s[3]=b;switch(f){${dispatch.join('\n')}default:return 1;}}
 static const int plan[][4]={${p.plan.length?p.plan.map(s=>'{'+[s.op,s.a,s.b,s.out].join(',')+'}').join(','):'{0,0,0,0}'}};
 int main(void){
 #ifdef _WIN32
@@ -108,20 +163,26 @@ _setmode(_fileno(stdin),_O_BINARY);_setmode(_fileno(stdout),_O_BINARY);
 #endif
 int32_t input[${p.slots*SLOT}],mem[${max+2}],*s=mem+1,out[258]={0};int st=0,op,v,it;
 if(fread(input,sizeof(input),1,stdin)!=1)return 2;memset(mem,0,sizeof(mem));mem[0]=mem[${max+1}]=0x12345678;memcpy(s+18+${BASE},input,sizeof(input));
-for(int i=0;i<${p.plan.length};i++){
- op=plan[i][0];if(call(0,s,plan[i][1],plan[i][2])||s[0]){st=3;break;}
- if(op>=5){if(call(2,s,op,0)){st=3;break;}out[1]=s[0];break;}
+for(int ip=0;ip<${p.plan.length};){
+ int i=ip++;op=plan[i][0];if(--budget<0){st=2;break;}
+ if(op==11){if(call(8,s,plan[i][1],plan[i][3])||s[0]){st=3;break;}continue;}
+ if(op==12){if(call(9,s,plan[i][1],0)){st=3;break;}if(!s[0])ip=plan[i][3];continue;}
+ if(op==13){ip=plan[i][3];continue;}
+ if(op==14){st=3;break;}
+ if(call(0,s,plan[i][1],plan[i][2])||s[0]){st=3;break;}
+ if(op>=5){if(call(2,s,op,0)){st=3;break;}v=s[0];if(call(10,s,plan[i][3],v)||s[0]){st=3;break;}continue;}
  if(call(op<2?3:op==2?4:6,s,op<2?op:op==4,0)){st=3;break;}v=s[0];it=0;
- while(v==1){if(++it>1024||call(op==2?5:7,s,0,0)){v=2;break;}v=s[0];}
+ while(v==1){if(++it>1024||budget<=0){v=2;break;}if(call(op==2?5:7,s,0,0)){v=3;break;}v=s[0];}
  if(v){st=v;break;}if(call(1,s,plan[i][3],0)||s[0]){st=3;break;}
 }
+if(budget<0)st=2;
 if(mem[0]!=0x12345678||mem[${max+1}]!=0x12345678)st=3;
-if(!st&&${p.result}>=0)memcpy(out+1,s+18+${BASE}+${Math.max(0,p.result)*SLOT},257*4);
+if(!st)memcpy(out+1,s+18+${BASE}+${p.result*SLOT},257*4);
 out[0]=st;return fwrite(out,sizeof(out),1,stdout)==1?0:4;}`;
  const cf=path.join(dir,'driver.c'),exe=path.join(dir,'portable-big'+(win?'.exe':''));fs.writeFileSync(cf,C);
  if(win){const {cc,env}=getWindowsToolchain();exec(cc,['/nologo','/O2','/MT',cf,...objs,'/Fe:'+exe],{cwd:dir,env})}
  else exec('cc',['-O2',cf,...objs,'-Wl,-z,noexecstack','-o',exe]);
- return {exe,call(args){const input=prepareInput(p,args),out=exec(exe,[],{input:Buffer.from(input.buffer),timeout:30000});if(out.length!==258*4)fail('Invalid native output');const words=new Int32Array(out.buffer,out.byteOffset,258);status(words[0]);return p.result<0?{value:words[1],valueType:'i32'}:{value:toDecimal(words.slice(1)),valueType:'big'}}}
+ return {exe,call(args){const input=prepareInput(p,args),out=exec(exe,[],{input:Buffer.from(input.buffer),timeout:30000});if(out.length!==258*4)fail('Invalid native output');const words=new Int32Array(out.buffer,out.byteOffset,258);status(words[0]);let exact=toDecimal(words.slice(1));return {value:p.resultType==='i32'?Number(exact):exact,valueType:p.resultType}}}
 }
 module.exports={lower,wasm,native,fromDecimal,toDecimal};
 if(require.main===module)(async()=>{const [, ,file,fn,backend,...args]=process.argv;if(!file||!fn||!backend)fail('Usage: node src/bigint/portable.cjs source.trash fn js|selfhost|native [decimal arguments]');const p=lower(fs.readFileSync(file,'utf8'),fn);

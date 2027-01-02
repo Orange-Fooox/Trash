@@ -23,7 +23,7 @@ const MAX=(1n<<4096n)-1n,dir=fs.mkdtempSync(path.join(os.tmpdir(),'trash-big-sou
    for(const [name,backend] of backends){try{let got=await backend.call([a.toString(),b.toString()]);assert(!error,'Expected failure '+name);assert.deepEqual(got,expected)}catch(e){if(e.code==='ERR_ASSERTION')throw e;assert.equal(e.code,error,name+' '+a+' '+b)}count++}
   }
  }
- for(const source of ['@a[2]:big;$f(a:big,b:big):big{^a+b}',' $f(a:big,b:big):big{?a<b{^a}^b}','$f(a:big,b:big):big{^g(a)}$g(a:big):big{^a}','$f(a:big,b:i32):big{^a}'])assert.throws(()=>P.lower(source,'f'),e=>e.code==='BIGINT_PORTABLE_UNSUPPORTED');
+ for(const source of ['@a[2]:big;$f(a:big,b:big):big{^a+b}','$f(a:big,b:big):big{^f(a,b)}','$f(a:big,b:i32):big{^a}'])assert.throws(()=>P.lower(source,'f'),e=>e.code==='BIGINT_PORTABLE_UNSUPPORTED');
  const file=path.join(dir,'sample.trash');fs.writeFileSync(file,plans[0][0]);for(const backend of ['js','selfhost','native'])assert.deepEqual(JSON.parse(exec(process.execPath,[path.join(__dirname,'../src/bigint/portable.cjs'),file,'f',backend,'9007199254740993','11'],{encoding:'utf8'})),{value:'27021597764223001',valueType:'big'});
- console.log(JSON.stringify({status:'PASS_TYPED_BIGINT_PORTABLE_R7',checks:count,actualSelfhostLowering:true,actualNative:true,decimalMarshallingWithoutHostBigInt:true,typedStraightLineOnly:true}));
+ console.log(JSON.stringify({status:'PASS_TYPED_BIGINT_PORTABLE_R7',checks:count,actualSelfhostLowering:true,actualNative:true,decimalMarshallingWithoutHostBigInt:true,typedStraightLineRegression:true}));
 })().finally(()=>fs.rmSync(dir,{recursive:true,force:true})).catch(e=>{console.error(e);process.exit(1)});
