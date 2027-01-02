@@ -44,3 +44,4 @@ jobs:
       - run: node selfhost/f32-test.cjs
       - run: node tests/projects/x64-f32.cjs
       - run: node tests/bigint-limb-native.cjs
+      - run: node tests/bigint-portable.cjs
