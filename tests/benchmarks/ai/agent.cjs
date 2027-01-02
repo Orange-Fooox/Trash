@@ -1,16 +1,23 @@
 'use strict';
-// Optional argument: path to a clean 0.5 candidate checkout.
+// Pass a clean 0.5 checkout for the historical baseline, or --blood [binary] for paired replay.
 const fs=require('node:fs'),path=require('node:path'),assert=require('node:assert/strict');
-const root=path.resolve(__dirname,'../../..'),baseline=process.argv[2]&&path.resolve(process.argv[2]);
+const paired=process.argv[2]==='--blood';
+const root=path.resolve(__dirname,'../../..'),baseline=!paired&&process.argv[2]&&path.resolve(process.argv[2]);
 const apps={},TOK=require('../../../src/ai/tokenizer-client.cjs');
 for(const [name,dir] of Object.entries({current:root,baseline})){
  if(!dir)continue;
  require(path.join(dir,fs.existsSync(path.join(dir,'src/ai/tokenizer-client.cjs'))?'src/ai/tokenizer-client.cjs':'tokenizer-client.cjs')).configure('tiktoken');
  apps[name]=require(path.join(dir,'trash-ai.cjs'))
 }
-const source=fs.readFileSync(path.join(root,'games/chess/chess.trash'),'utf8');
 const count=async q=>(await TOK.count([JSON.stringify(q)])).counts[0];
 async function bench(){
+ if(paired){
+  if(process.argv.length>4)throw Error('Usage: node agent.cjs --blood [path-to-blood]');
+  const report=await require('./paired-repair.cjs')(apps.current,TOK,process.argv[3]||process.env.BLOOD||'blood');
+  console.log(JSON.stringify(report,null,2));
+  return
+ }
+ const source=fs.readFileSync(path.join(root,'games/chess/chess.trash'),'utf8');
  const ids={},report={tokenizer:'o200k_base',backend:'tiktoken',warmMedianMs:{},repair:[]};
  for(const [name,a] of Object.entries(apps))ids[name]=(await a.request({s:source,m:'check'})).i;
  const i=ids.current;
