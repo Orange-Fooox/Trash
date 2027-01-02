@@ -11,7 +11,7 @@ const defs=[
  ['run','Compile and run in sandboxed WebAssembly with bounded steps and output'],
  ['pack','Pack keywords/identifiers/whitespace; verify byte-for-byte equivalence']
 ];
-const tools=defs.map(([a,description])=>({name:'trash_'+a,description,inputSchema:a==='rules'?{type:'object',properties:{},additionalProperties:false}:{type:'object',properties:{source:{type:'string',maxLength:policy.limits.sourceUnits},...(a==='run'?{calls:{type:'array',maxItems:128,items:{type:'object',properties:{name:{type:'string'},args:{type:'array',items:{type:'number'}}},required:['name','args']}}}:{})},required:['source'],additionalProperties:false}}));
+const tools=defs.map(([a,description])=>({name:'trash_'+a,description,inputSchema:a==='rules'?{type:'object',properties:{},additionalProperties:false}:{type:'object',properties:{source:{type:'string',maxLength:policy.limits.sourceUnits},...(a==='run'?{calls:{type:'array',maxItems:128,items:{type:'object',properties:{name:{type:'string'},args:{type:'array',items:{anyOf:[{type:'number'},{type:'string',pattern:'^-?[0-9]+$',maxLength:1235}]}}},required:['name','args']}}}:{})},required:['source'],additionalProperties:false}}));
 function out(x){process.stdout.write(JSON.stringify(x)+'\n')}
 async function call(msg){
  let result;

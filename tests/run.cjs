@@ -17,6 +17,7 @@ const scripts=[
  'tests/tests-f32.cjs',
  'tests/numeric-literals.cjs',
  'tests/bigint-v1.cjs',
+ 'tests/bigint-abi.cjs',
  'tests/tests-simd-f32.cjs',
  'tests/chess-test.cjs',
  'tests/benchmarks/perf/tests-perf.cjs',

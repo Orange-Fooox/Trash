@@ -425,7 +425,7 @@ function parse(src,links=[],overrides){
   const f={name:n.v,locals:new Map(),localTypes:[],params:[],retType:'i32',loops:0,body:[]};functions.set(n.v,f);scope=f;need('(');
   if(!is(')')){do{const p=need('id');f.params.push(p.v);declare(p,typeAnn())}while(maybe(','))}
   need(')');if(f.params.length>16)throw new TrashError(n,'Не больше 16 аргументов');
-  f.retType=typeAnn();if(f.retType==='big'||f.localTypes.includes('big'))throw new TrashError(n,'BigInt v1: только локальные скаляры, не параметры или результат экспорта',{code:'BIGINT_ABI'});
+  f.retType=typeAnn();if((f.retType==='big'||f.localTypes.includes('big'))&&(f.retType==='str'||f.localTypes.includes('str')))throw new TrashError(n,'BigInt ABI: строки в такой сигнатуре пока не поддерживаются',{code:'BIGINT_ABI'});
   while(is('id')&&['needs','fails'].includes(peek().v)){
    const tok=take(),key=tok.v;
    extended=true;f.contract??={t:tok};
@@ -1459,10 +1459,16 @@ function generate(ast,genOptions={}){
  const pages=Math.max(1,Math.ceil(offset/65536));
  if(imported&&data.length)throw new TrashError(null,'Shared modules cannot initialize globals or static text');
  const trailer=data.length?sec(11,vec(data)):[];
+ // A custom section describes only the exports that use opaque BigInt
+ // handles. Old programs and R1 local-only BigInt binaries are unchanged.
+ const bigSignatures=ast.hasBig?ast.functions.flatMap(f=>{const params=f.localTypes.slice(0,f.params.length);return f.retType==='big'||params.includes('big')?[{name:f.name,params,returns:f.retType}]:[]}):[];
+ const metaBytes=bigSignatures.length?enc.encode(JSON.stringify(bigSignatures)):null;
+ if(metaBytes?.length>65536)throw new TrashError(null,'BigInt: превышен предел метаданных ABI',{code:'BIGINT_ABI'});
+ const bigMeta=metaBytes?sec(0,[...str('trash.bigint.v1'),...metaBytes]):[];
  const bytes=new Uint8Array([0,97,115,109,1,0,0,0,...sec(1,vec(types)),...sec(2,imports),
   ...sec(3,vec(signatures.map(u))),...(imported?[]:sec(5,[1,1,...u(pages),...u(pages)])),
-  ...sec(6,vec(globals)),...sec(7,vec(exports)),...sec(10,vec(bodies)),...trailer]);
- let end=bytes.length-trailer.length;
+  ...sec(6,vec(globals)),...sec(7,vec(exports)),...sec(10,vec(bodies)),...trailer,...bigMeta]);
+ let end=bytes.length-trailer.length-bigMeta.length;
  const map=new Map();
  for(let i=bodies.length-1;i>=0;i--){
    const row=records[i];
@@ -1505,7 +1511,7 @@ async function createRuntime(bytes,options={}){
  let instance,output=[],steps=0,siz=0,max=Math.max(1,Math.min(50000,Math.floor(Number(options.maxSteps)||50000)));
  function push(s){s=Object.is(s,-0)?'-0':String(s);siz+=s.length;if(output.length>=3000||siz>65536)throw Error('Лимит вывода');output.push(s)}
  // The arena is per exported call. No handles survive a call, since v1
- // forbids BigInt globals, arrays and external signatures.
+ // forbids BigInt globals and arrays. Export wrappers marshal exact values.
  let arena=[null],bigCount=0;
  function chargeBig(){if(++bigCount>BIG_OPS)throw bigError('BigInt: превышен бюджет операций')}
  function putBig(v){validBig(v);if(arena.length>BIG_VALUES)throw bigError('BigInt: превышен бюджет значений');arena.push(v);return arena.length-1}
@@ -1515,12 +1521,26 @@ async function createRuntime(bytes,options={}){
  const inst=await WebAssembly.instantiate(bytes,{trash:{number:push,number_f64:push,big_literal:bigLiteral,big_op:bigBinary,big_print:h=>{chargeBig();push(getBig(h).toString())},text:(p,n)=>{if(p<0||n<0||p+n>instance.exports.memory.buffer.byteLength||n>65536)throw Error('Невалидная строка');push(dec.decode(new Uint8Array(instance.exports.memory.buffer,p,n)))},tick:()=>{if(++steps>max)throw Error('Лимит шагов: '+max)}}});instance=inst instanceof WebAssembly.Instance?inst:inst.instance;
  const fuel=instance.exports.__fuel,budget=instance.exports['trash.budget'];
  if(budget)budget.value=max;
- return {call(name,...args){
+ const module=inst instanceof WebAssembly.Instance?bytes:inst.module;
+ const sections=WebAssembly.Module.customSections(module,'trash.bigint.v1'),bigABI=new Map();
+ if(sections.length){
+  if(sections.length!==1||sections[0].byteLength>65536)throw bigError('BigInt: неверные метаданные ABI','BIGINT_ABI');
+  let rows;try{rows=JSON.parse(dec.decode(sections[0]))}catch{throw bigError('BigInt: неверные метаданные ABI','BIGINT_ABI')}
+  if(!Array.isArray(rows)||rows.length>448)throw bigError('BigInt: неверные сигнатуры','BIGINT_ABI');
+  for(const row of rows){const allowed=['i32','f32','f64','big'];if(!row||typeof row.name!=='string'||row.name==='run'||bigABI.has(row.name)||typeof instance.exports[row.name]!=='function'||!Array.isArray(row.params)||row.params.length>16||row.params.length!==instance.exports[row.name].length||!row.params.every(x=>allowed.includes(x))||!allowed.includes(row.returns)||!(row.returns==='big'||row.params.includes('big')))throw bigError('BigInt: неверная сигнатура','BIGINT_ABI');bigABI.set(row.name,row)}
+ }
+ function argument(v,t){if(t==='big'){if(typeof v==='bigint')return putBig(v);if(typeof v!=='string'||v.length>BIG_DIGITS+1||! /^-?\d+$/.test(v)||v.replace(/^-/,'').length>BIG_DIGITS)throw bigError('BigInt: ожидается точная десятичная строка или bigint','BIGINT_ABI');return putBig(BigInt(v))}if(typeof v!=='number'||t==='i32'&&(!Number.isInteger(v)||v<-2147483648||v>2147483647))throw bigError('BigInt ABI: неверный числовой аргумент','BIGINT_ABI');return v}
+ function invoke(name,...args){
   if(name==='memory'||typeof instance.exports[name]!=='function')throw Error('Неизвестная функция экспорта');
   steps=0;output=[];siz=0;arena=[null];bigCount=0;if(fuel&&!budget)fuel.value=max;
-  let value;try{value=instance.exports[name](...args)}catch(err){throw locate(err,bytes,fuel&&fuel.value<0?max:0)}
-  if(fuel)steps=max-fuel.value;return {value,output:[...output],steps}
- },exports:instance.exports}
+  let value;const signature=bigABI.get(name);if(signature&&args.length!==signature.params.length)throw bigError('BigInt ABI: неверное количество аргументов','BIGINT_ABI');
+  try{value=instance.exports[name](...(signature?args.map((v,i)=>argument(v,signature.params[i])):args));if(signature?.returns==='big')value=getBig(value).toString()}catch(err){throw locate(err,bytes,fuel&&fuel.value<0?max:0)}
+  if(fuel)steps=max-fuel.value;return {value,output:[...output],steps,...(signature?.returns==='big'?{valueType:'big'}:{})}
+ }
+ // Opaque handles are not exposed by the public runtime's exports object.
+ // Raw WASM users can inspect the custom ABI section and implement a host.
+ const publicExports=bigABI.size?Object.freeze(Object.assign(Object.create(null),instance.exports,Object.fromEntries([...bigABI.keys()].map(name=>[name,(...args)=>invoke(name,...args).value])))):instance.exports;
+ return {call:invoke,exports:publicExports}
 }
 async function run(bytes,opt={}){const runtime=await createRuntime(bytes,opt);return runtime.call('run')}
 function explainRuntime(err){
