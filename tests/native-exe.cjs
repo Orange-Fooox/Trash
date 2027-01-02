@@ -18,5 +18,6 @@ const {link}=require('../native.cjs'),T=require('../compiler');
   }
   for(const args of [[],['2147483648'],['abc'],['2','3']])assert.equal(run(args).status,64);
   console.log('PASS standalone x64, argument checks, WASM parity and no overwrite')
+  require('./win64.cjs');
  }finally{fs.rmSync(dir,{recursive:true,force:true})}
 })().catch(e=>{console.error(e);process.exitCode=1})

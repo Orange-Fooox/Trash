@@ -1,0 +1,24 @@
+#target win64-word
+#win kernel32 ExitProcess 1 v
+#win kernel32 GetSystemTimeAsFileTime 1 v
+#win kernel32 EnumSystemLocalesW 2 s
+#win kernel32 lstrlenW 1 s
+
+@seen[1]
+
+# Windows calls this Trash procedure. Stop after the first locale.
+$onLocale(text){
+ seen[0]=lstrlenW(text)
+ ^0
+}
+
+$main(){
+ @time=0
+ GetSystemTimeAsFileTime(address(time))
+ EnumSystemLocalesW(callback("onLocale"),1)
+ ?time>shl(1,32) && seen[0]>0 && lstrlenW("Привет")==6{
+  ExitProcess(0)
+ }
+ ExitProcess(1)
+ ^0
+}
